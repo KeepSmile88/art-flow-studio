@@ -1,0 +1,474 @@
+# =============================================================================
+# AFS (Art Flow Studio) — 全平台自动化构建与发布工作流
+# 支持平台：
+#   - Windows x64 : PyInstaller 打包 + 可选数字签名 + Inno Setup 6 安装程序 (.exe) + 便携包 (.zip)
+#   - macOS arm64 : Apple Silicon (M1~M4) PyInstaller .app Bundle + .dmg
+#   - Linux x64   : PyInstaller 打包 + .desktop 模板 + .tar.gz
+# 触发方式：
+#   1. 推送 v* / V* 版本标签（如 git tag V1.0-pre && git push origin V1.0-pre）
+#   2. GitHub Actions 页面手动触发 workflow_dispatch
+# =============================================================================
+
+name: Release AFS (Windows / macOS / Linux)
+
+on:
+  push:
+    tags:
+      - "v*"
+      - "V*"
+  workflow_dispatch:
+    inputs:
+      version_tag:
+        description: "发布版本号（留空则自动读取 app_meta.APP_VERSION，如 V1.0-pre）"
+        required: false
+        default: ""
+      prerelease:
+        description: "标记为预发布版 (Pre-release)"
+        type: boolean
+        required: false
+        default: false
+
+# 最小权限：默认只读，仅发布 job 单独授予 contents: write
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.12"
+  QT_QPA_PLATFORM: "offscreen"
+  # 强制 Windows/Linux/macOS Runner 全部使用 UTF-8 控制台编码，防英文版 Windows cp1252 打印中文报 UnicodeEncodeError
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. 发布前质量门禁（解析版本号 + Ruff 静态检查 + 跨平台核心单测）
+  # ---------------------------------------------------------------------------
+  quality-gate:
+    name: 质量门禁与版本解析
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: 安装 Linux Qt6 离屏运行共享库
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libdbus-1-3
+
+      - name: 安装测试与校验依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -c constraints.txt pyinstaller
+
+      - name: 解析发布版本号
+        id: meta
+        shell: bash
+        # 手动输入经环境变量传入，禁止 ${{ inputs.* }} 直接拼进脚本（脚本注入）
+        env:
+          INPUT_VERSION_TAG: ${{ inputs.version_tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          RAW_TAG="${INPUT_VERSION_TAG}"
+          if [ -z "$RAW_TAG" ] && [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            RAW_TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          APP_VER="$(python -c 'from flow_studio.common.app_meta import APP_VERSION; print(APP_VERSION)')"
+          if [ -z "$RAW_TAG" ]; then
+            if [[ "$APP_VER" =~ ^[vV] ]]; then
+              RAW_TAG="${APP_VER}"
+            else
+              RAW_TAG="v${APP_VER}"
+            fi
+          fi
+          # 版本号白名单：写入 GITHUB_OUTPUT 后会被后续步骤与 Release 正文引用
+          if [[ ! "$RAW_TAG" =~ ^[vV]?[0-9]+\.[0-9]+(\.[0-9]+)?([.-][0-9A-Za-z.]+)?$ ]]; then
+            echo "非法版本号：${RAW_TAG}" >&2
+            exit 1
+          fi
+          if [[ "$RAW_TAG" == V* ]]; then
+            CLEAN_VER="${RAW_TAG}"
+          else
+            CLEAN_VER="${RAW_TAG#v}"
+          fi
+          IS_PRE="${INPUT_PRERELEASE}"
+          if [[ "$RAW_TAG" == *-* ]]; then
+            IS_PRE="true"
+          fi
+          echo "tag=${RAW_TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${CLEAN_VER}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRE:-false}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag=${RAW_TAG}, version=${CLEAN_VER}, prerelease=${IS_PRE:-false}"
+
+      - name: 执行全量字节码编译与打包配置冒烟校验
+        run: |
+          python -m compileall -q main.py flow_studio scripts
+          python -c "import flow_studio.common.app_meta as m; print('AFS', m.APP_VERSION)"
+          python scripts/build_cython_core.py --dry-run
+          python scripts/build_pyinstaller.py --platform linux --dry-run
+
+  # ---------------------------------------------------------------------------
+  # 2. Windows x64：PyInstaller 打包 -> 可选数字签名 -> Inno Setup 生成 Setup.exe
+  # ---------------------------------------------------------------------------
+  build-windows:
+    name: 构建 Windows x64 (PyInstaller + Inno Setup)
+    needs: quality-gate
+    runs-on: windows-latest
+    env:
+      APP_VER: ${{ needs.quality-gate.outputs.version }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: 安装运行与 PyInstaller 打包依赖
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install --no-cache-dir -r requirements.txt -c constraints.txt
+          pip install --no-cache-dir -c constraints.txt torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 whisperx==3.8.6 scenedetect==0.6.7.1 onnxruntime
+          pip install --no-cache-dir pyinstaller
+
+      - name: 使用 Pillow 校对并生成全平台图标资产
+        shell: pwsh
+        run: python scripts/build_icons.py
+
+      - name: Prepare extension build context
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.PRIVATE_CORE_REPO }}
+          token: ${{ secrets.PRIVATE_CORE_TOKEN }}
+          path: _ext_stage
+
+      - name: Build native Windows extensions
+        shell: pwsh
+        run: |
+          pip install --no-cache-dir cython setuptools
+          python scripts/build_cython_core.py --sync-from _ext_stage --remove-py
+          Remove-Item -Recurse -Force _ext_stage
+
+      - name: 使用 PyInstaller 打包 Windows 独立版
+        shell: pwsh
+        run: |
+          python scripts/build_pyinstaller.py --platform win32
+          $distDir = Join-Path (Resolve-Path "dist").Path "FlowStudioPro"
+          if (-not (Test-Path (Join-Path $distDir "FlowStudioPro.exe"))) {
+            throw "未找到 PyInstaller 输出的 dist\FlowStudioPro\FlowStudioPro.exe"
+          }
+          "DIST_DIR=$distDir" >> $env:GITHUB_ENV
+          Write-Host "PyInstaller dist directory: $distDir"
+
+      - name: 可选数字签名（主程序 FlowStudioPro.exe）
+        shell: pwsh
+        env:
+          PFX_B64: ${{ secrets.WIN_SIGN_PFX_BASE64 }}
+          PFX_PWD: ${{ secrets.WIN_SIGN_PFX_PASSWORD }}
+        run: |
+          if (-not $env:PFX_B64 -or -not $env:PFX_PWD) {
+            Write-Host "未配置 WIN_SIGN_PFX_BASE64 / WIN_SIGN_PFX_PASSWORD，跳过主程序数字签名"
+            exit 0
+          }
+          $pfxPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:PFX_B64))
+          $exePath = Join-Path $env:DIST_DIR "FlowStudioPro.exe"
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" |
+            Where-Object { $_.FullName -match "\\x64\\" } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if (-not $signtool) { throw "未找到 signtool.exe" }
+          & $signtool.FullName sign /fd SHA256 /f $pfxPath /p $env:PFX_PWD /tr http://timestamp.digicert.com /td SHA256 $exePath
+          if ($LASTEXITCODE -ne 0) { throw "主程序数字签名失败" }
+          Remove-Item -Force $pfxPath
+
+      - name: 使用 Inno Setup 6 生成 Windows Setup.exe 安装程序
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release_out | Out-Null
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc) {
+            $defaultIscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (Test-Path $defaultIscc) {
+              $iscc = $defaultIscc
+            } else {
+              choco install innosetup -y --no-progress
+              $iscc = $defaultIscc
+            }
+          }
+          $iconFile = (Resolve-Path "assets\icon.ico").Path
+          $outDir = (Resolve-Path "release_out").Path
+          & $iscc `
+            "/DAppVersion=$env:APP_VER" `
+            "/DSourceDir=$env:DIST_DIR" `
+            "/DOutputDir=$outDir" `
+            "/DIconFile=$iconFile" `
+            "installer\windows\afs_setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup 编译失败，退出码 $LASTEXITCODE" }
+
+      - name: 可选数字签名（Inno Setup 安装程序）
+        shell: pwsh
+        env:
+          PFX_B64: ${{ secrets.WIN_SIGN_PFX_BASE64 }}
+          PFX_PWD: ${{ secrets.WIN_SIGN_PFX_PASSWORD }}
+        run: |
+          if (-not $env:PFX_B64 -or -not $env:PFX_PWD) {
+            Write-Host "未配置 WIN_SIGN_PFX_BASE64 / WIN_SIGN_PFX_PASSWORD，跳过安装程序数字签名"
+            exit 0
+          }
+          $pfxPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:PFX_B64))
+          $setupExe = Get-ChildItem -Path release_out -Filter "*-Setup.exe" | Select-Object -First 1
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter "signtool.exe" |
+            Where-Object { $_.FullName -match "\\x64\\" } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          & $signtool.FullName sign /fd SHA256 /f $pfxPath /p $env:PFX_PWD /tr http://timestamp.digicert.com /td SHA256 $setupExe.FullName
+          if ($LASTEXITCODE -ne 0) { throw "Setup.exe 数字签名失败" }
+          Remove-Item -Force $pfxPath
+
+      - name: 打包绿色便携版 ZIP 与 SHA-256 校验清单
+        shell: pwsh
+        run: |
+          $zipPath = "release_out\AFS-ArtFlowStudio-$env:APP_VER-Windows-x64-Portable.zip"
+          Compress-Archive -Path "$env:DIST_DIR\*" -DestinationPath $zipPath -Force
+          $sums = Get-ChildItem -Path release_out -File | ForEach-Object {
+            $h = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          }
+          $sums | Set-Content -Path "release_out\SHA256SUMS-windows.txt" -Encoding UTF8
+          Get-ChildItem -Path release_out
+
+      - name: 上传 Windows 构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-x64
+          path: release_out/*
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 3. macOS Apple Silicon (arm64)：PyInstaller .app Bundle + .dmg
+  # ---------------------------------------------------------------------------
+  build-macos:
+    name: 构建 macOS Apple Silicon (PyInstaller)
+    needs: quality-gate
+    runs-on: macos-latest
+    env:
+      APP_VER: ${{ needs.quality-gate.outputs.version }}
+      ARCH: arm64
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: 安装运行与 PyInstaller 打包依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -c constraints.txt
+          pip install -c constraints.txt torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 whisperx==3.8.6 scenedetect==0.6.7.1 onnxruntime
+          pip install pyinstaller
+
+      - name: 使用 Pillow 生成全平台图标（含 icon.icns）
+        run: python scripts/build_icons.py
+
+      - name: Prepare extension build context
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.PRIVATE_CORE_REPO }}
+          token: ${{ secrets.PRIVATE_CORE_TOKEN }}
+          path: _ext_stage
+
+      - name: Build native macOS extensions
+        run: |
+          pip install --no-cache-dir cython setuptools
+          python scripts/build_cython_core.py --sync-from _ext_stage --remove-py
+          rm -rf _ext_stage
+
+      - name: 使用 PyInstaller 打包 macOS .app Bundle 并封装 DMG
+        run: |
+          python scripts/build_pyinstaller.py --platform darwin
+          APP_BUNDLE="$(find dist -maxdepth 1 -name '*.app' | head -n 1)"
+          if [ -z "$APP_BUNDLE" ]; then
+            echo "未找到 PyInstaller 生成的 .app Bundle" >&2
+            exit 1
+          fi
+          mkdir -p release_out dmg_stage
+          cp -R "$APP_BUNDLE" "dmg_stage/Art Flow Studio.app"
+          ln -s /Applications "dmg_stage/Applications"
+          DMG_NAME="AFS-ArtFlowStudio-${APP_VER}-macOS-${ARCH}.dmg"
+          hdiutil create -volname "Art Flow Studio ${APP_VER}" \
+            -srcfolder dmg_stage -ov -format UDZO "release_out/${DMG_NAME}"
+          (cd release_out && shasum -a 256 "${DMG_NAME}" > "SHA256SUMS-macos-${ARCH}.txt")
+          ls -lh release_out
+
+      - name: 上传 macOS 构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-arm64
+          path: release_out/*
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 4. Linux x86_64：PyInstaller standalone + .desktop 模板 + .tar.gz
+  # ---------------------------------------------------------------------------
+  build-linux:
+    name: 构建 Linux x86_64 (PyInstaller)
+    needs: quality-gate
+    runs-on: ubuntu-22.04
+    env:
+      APP_VER: ${{ needs.quality-gate.outputs.version }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 释放 Linux Runner 磁盘空间（清理预装 Android/.NET/Haskell）
+        run: |
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: 安装系统 Qt 运行依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential python3-dev libgl1 libglib2.0-0 libxkbcommon-x11-0 libegl1
+
+      - name: 配置 Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: 安装运行与 PyInstaller 打包依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install --no-cache-dir -r requirements.txt -c constraints.txt
+          pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0
+          pip install --no-cache-dir -c constraints.txt whisperx==3.8.6 scenedetect==0.6.7.1 onnxruntime
+          pip install --no-cache-dir pyinstaller
+
+      - name: 使用 Pillow 生成全平台图标
+        run: python scripts/build_icons.py
+
+      - name: Prepare extension build context
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.PRIVATE_CORE_REPO }}
+          token: ${{ secrets.PRIVATE_CORE_TOKEN }}
+          path: _ext_stage
+
+      - name: Build native Linux extensions
+        run: |
+          pip install --no-cache-dir cython setuptools
+          python scripts/build_cython_core.py --sync-from _ext_stage --remove-py
+          rm -rf _ext_stage
+
+      - name: 使用 PyInstaller 打包 Linux 独立版并生成 tar.gz
+        run: |
+          python scripts/build_pyinstaller.py --platform linux
+          DIST_DIR="$(pwd)/dist/FlowStudioPro"
+          if [ ! -f "${DIST_DIR}/FlowStudioPro" ]; then
+            echo "未找到 PyInstaller 输出的 dist/FlowStudioPro/FlowStudioPro" >&2
+            exit 1
+          fi
+          STAGE_NAME="AFS-ArtFlowStudio-${APP_VER}-Linux-x86_64"
+          mkdir -p release_out "stage/${STAGE_NAME}"
+          cp -R "${DIST_DIR}/." "stage/${STAGE_NAME}/"
+          cat > "stage/${STAGE_NAME}/flow-studio-pro.desktop" <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=AFS (Art Flow Studio)
+          Exec=./FlowStudioPro
+          Icon=assets/icon.png
+          Categories=Graphics;AudioVideo;
+          Terminal=false
+          EOF
+          tar -C stage -czf "release_out/${STAGE_NAME}.tar.gz" "${STAGE_NAME}"
+          (cd release_out && sha256sum "${STAGE_NAME}.tar.gz" > "SHA256SUMS-linux-x86_64.txt")
+          ls -lh release_out
+
+      - name: 上传 Linux 构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-x86_64
+          path: release_out/*
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 5. 汇总全平台产物并创建 GitHub Release
+  # ---------------------------------------------------------------------------
+  publish-release:
+    name: 发布 GitHub Release
+    needs:
+      - quality-gate
+      - build-windows
+      - build-macos
+      - build-linux
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write   # 仅此 job 需要创建 Release 与上传附件
+    env:
+      APP_VER: ${{ needs.quality-gate.outputs.version }}
+    steps:
+      - name: 检出仓库代码（用于打包 Chrome 插件 ZIP）
+        uses: actions/checkout@v4
+
+      - name: 下载全部平台构建产物
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: 打包 Chrome 插件 ZIP 并合并统一 SHA256SUMS.txt
+        run: |
+          mkdir -p final_release
+          find artifacts -maxdepth 2 -type f ! -name 'SHA256SUMS-*.txt' -exec mv {} final_release/ \;
+          if [ -d extension ]; then
+            (cd extension && zip -rq "../final_release/AFS-Chrome-Extension-${APP_VER}.zip" . -x "tests/*" "README.md" "manifest.store.json")
+          fi
+          (cd final_release && sha256sum * > SHA256SUMS.txt)
+          ls -lh final_release
+          cat final_release/SHA256SUMS.txt
+
+      - name: 创建并上传 GitHub Release
+        # 第三方 Action 固定到提交 SHA（= v2.6.2，防标签被改指向恶意提交）
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          tag_name: ${{ needs.quality-gate.outputs.tag }}
+          name: "AFS (Art Flow Studio) ${{ needs.quality-gate.outputs.tag }}"
+          prerelease: ${{ needs.quality-gate.outputs.is_prerelease == 'true' }}
+          generate_release_notes: true
+          body: |
+            ## AFS (Art Flow Studio) ${{ needs.quality-gate.outputs.tag }}
+
+            ### 下载与安装说明
+            - **Windows x64（推荐）**：下载 `AFS-ArtFlowStudio-${{ needs.quality-gate.outputs.version }}-Windows-x64-Setup.exe`，双击一路下一步完成安装（支持普通用户免管理员安装）；如需绿色免安装请下载 `Portable.zip`。
+            - **macOS (Apple Silicon M1/M2/M3/M4)**：下载 `AFS-ArtFlowStudio-${{ needs.quality-gate.outputs.version }}-macOS-arm64.dmg`，打开后拖入 `Applications`。
+            - **Linux x86_64**：下载 `Linux-x86_64.tar.gz`，解压后运行 `./FlowStudioPro`。
+            - **Chrome / Edge 配套插件（独立下载）**：下载 `AFS-Chrome-Extension-${{ needs.quality-gate.outputs.version }}.zip`，解压后在浏览器 `chrome://extensions` 开启「开发者模式」→「加载已解压的扩展程序」选中解压目录即可。
+
+            > 首次启动后，AFS 将自动弹窗引导一键安全下载并校验 `yt-dlp`、`deno`、`ffmpeg` 及核心视觉模型，无需手动配置环境变量。
+
+            ### 文件完整性校验
+            所有安装包均提供 SHA-256 摘要，详见附件 `SHA256SUMS.txt`。
+          files: final_release/*

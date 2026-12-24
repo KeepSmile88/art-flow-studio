@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+dist/
+build/
+release_out/
+data/
+downloads/
+output/
+models/
+config.toml
+*.log
+*.db
+*.enc
+.venv/
+.env/

@@ -1,0 +1,20 @@
+# 可选 AI 与视觉依赖锁定约束（用户指定，防库冲突/版本漂移）
+# 单一数据源：flow_studio/common/pinned_deps.py；改版本三处同步
+# （此处 + pinned_deps + pyproject [project.optional-dependencies] ai），
+# tests/test_pinned_deps.py 审计一致性。
+# 用法：pip install -c constraints.txt <包>；约束只限制版本，
+# 不会单独安装未被要求的包。约束行不能带 extra（pip 限制），
+# 故此处 scenedetect 纯版本，安装规格带 [opencv]（见
+# pinned_deps.SCENEDETECT_SPEC）；该 extra 拉 opencv-python
+# （与主依赖同一包），勿与 opencv-python-headless 或
+# opencv-contrib-python 并存（共用 cv2 命名空间，装过须先卸载）。
+torch==2.8.0
+torchvision==0.23.0
+torchaudio==2.8.0
+whisperx==3.8.6
+scenedetect==0.6.7.1
+huggingface-hub==0.36.2
+onnxruntime==1.32.0
+safetensors==0.8.0
+einops==0.8.2
+spandrel==0.4.2

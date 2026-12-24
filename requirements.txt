@@ -1,0 +1,24 @@
+# 依赖清单：与 pyproject.toml [project] dependencies 逐字一致
+#（版本策略见 pyproject 注释；改一处必须改另一处，测试防漂移）
+# 可选 AI 依赖（torch 三件套/whisperx/scenedetect[opencv]）
+# 不在此清单：锁定组合见 constraints.txt + pyproject ai extra，
+# 由程序内一键安装按钮装入同一 venv。
+PySide6>=6.7.0
+playwright>=1.45.0
+pillow>=10.4.0
+opencv-python>=4.10.0
+numpy>=1.26.0
+fastapi>=0.111.0
+uvicorn>=0.30.0
+requests>=2.32.0
+tomlkit==0.14.0
+qtawesome==1.4.0
+platformdirs==4.5.1
+cryptography>=42.0.0
+google-api-python-client>=2.100.0
+google-auth>=2.30.0
+google-auth-oauthlib>=1.2.0
+mcp>=1.2.0,<2
+PySide6-Addons>=6.7.0
+certifi==2026.11.20
+PySocks>=1.7.1

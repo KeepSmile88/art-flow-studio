@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=78.1.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "afs-art-flow-studio"
+version = "1.0.0rc1"
+description = "AFS (Art Flow Studio) Desktop Production Workbench"
+requires-python = ">=3.11"
+dependencies = [
+    "PySide6>=6.7.0",
+    "playwright>=1.45.0",
+    "pillow>=10.4.0",
+    "opencv-python>=4.10.0",
+    "numpy>=1.26.0",
+    "fastapi>=0.111.0",
+    "uvicorn>=0.30.0",
+    "requests>=2.32.0",
+    "tomlkit==0.14.0",
+    "qtawesome==1.4.0",
+    "platformdirs==4.5.1",
+    "cryptography>=42.0.0",
+    "google-api-python-client>=2.100.0",
+    "google-auth>=2.30.0",
+    "google-auth-oauthlib>=1.2.0",
+    "mcp>=1.2.0,<2",
+    "PySide6-Addons>=6.7.0",
+    "certifi==2026.11.20",
+    "PySocks>=1.7.1",
+]
+
+[tool.setuptools.packages.find]
+include = ["flow_studio*"]

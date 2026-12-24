@@ -1,0 +1,4 @@
+interface:
+  display_name: "人物精准复刻与商业视觉导演 V1.5"
+  short_description: "人物复刻、服装舞美、视觉心理、情感传播、定装与连续镜头"
+  default_prompt: "使用 $portrait-preacher-visual-direction 分析目标受众、情绪、人物、服装、空间与光色，遵循定装及全景确认阶段门，再按已定镜头计划逐组交付完整独立Prompt。"

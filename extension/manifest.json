@@ -1,0 +1,111 @@
+{
+  "action": {
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    },
+    "default_popup": "popup.html",
+    "default_title": "AFS (Art Flow Studio) 配套插件"
+  },
+  "background": {
+    "service_worker": "service_worker.js"
+  },
+  "content_scripts": [
+    {
+      "js": [
+        "lib/protocol.js",
+        "content.js"
+      ],
+      "matches": [
+        "https://labs.google/*",
+        "https://vidu.com/*",
+        "https://www.vidu.com/*",
+        "https://chatgpt.com/*",
+        "https://flow.google.com/*",
+        "https://chat.openai.com/*",
+        "https://arena.ai/*",
+        "https://www.arena.ai/*",
+        "https://lmarena.ai/*",
+        "https://www.lmarena.ai/*",
+        "https://muse.ai/*",
+        "https://www.muse.ai/*",
+        "https://meta.ai/*",
+        "https://www.meta.ai/*",
+        "https://gemini.google.com/*",
+        "https://aistudio.google.com/*",
+        "https://claude.ai/*",
+        "https://www.claude.ai/*"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "description": "配合 AFS (Art Flow Studio) 本地程序使用。",
+  "host_permissions": [
+    "http://127.0.0.1/api/extension/*",
+    "https://labs.google/*",
+    "https://vidu.com/*",
+    "https://www.vidu.com/*",
+    "https://chatgpt.com/*",
+    "https://flow.google.com/*",
+    "https://chat.openai.com/*",
+    "https://arena.ai/*",
+    "https://www.arena.ai/*",
+    "https://lmarena.ai/*",
+    "https://www.lmarena.ai/*",
+    "https://muse.ai/*",
+    "https://www.muse.ai/*",
+    "https://meta.ai/*",
+    "https://www.meta.ai/*",
+    "https://gemini.google.com/*",
+    "https://aistudio.google.com/*",
+    "https://claude.ai/*",
+    "https://www.claude.ai/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "manifest_version": 3,
+  "name": "AFS (Art Flow Studio) 配套插件",
+  "options_page": "options.html",
+  "permissions": [
+    "storage",
+    "alarms",
+    "tabs",
+    "scripting",
+    "debugger"
+  ],
+  "version": "1.0.0",
+  "version_name": "V1.0-pre",
+  "web_accessible_resources": [
+    {
+      "matches": [
+        "https://labs.google/*",
+        "https://vidu.com/*",
+        "https://www.vidu.com/*",
+        "https://chatgpt.com/*",
+        "https://flow.google.com/*",
+        "https://chat.openai.com/*",
+        "https://arena.ai/*",
+        "https://www.arena.ai/*",
+        "https://lmarena.ai/*",
+        "https://www.lmarena.ai/*",
+        "https://muse.ai/*",
+        "https://www.muse.ai/*",
+        "https://meta.ai/*",
+        "https://www.meta.ai/*",
+        "https://gemini.google.com/*",
+        "https://aistudio.google.com/*",
+        "https://claude.ai/*",
+        "https://www.claude.ai/*"
+      ],
+      "resources": [
+        "inject.js"
+      ]
+    }
+  ]
+}
