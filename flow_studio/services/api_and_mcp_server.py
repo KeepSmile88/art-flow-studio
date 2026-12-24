@@ -196,55 +196,61 @@ def _check_upscale_sandbox(req: UpscaleBatchRequest, roots) -> None:
         raise ValueError('单批 input_paths 上限 500 张')
     lu.validate_safe_output_suffix(req.suffix)
     if req.model_name:
-        _v3 = str(req.model_name).strip()
-        if _v3.lower() not in lu.SPECIAL_MODEL_TOKENS:
-            lu.validate_safe_model_filename(_v3)
+        _v5 = str(req.model_name).strip()
+        if _v5.lower() not in lu.SPECIAL_MODEL_TOKENS:
+            lu.validate_safe_model_filename(_v5)
+    import os as _os
     _v1 = roots() if callable(roots) else roots
-    resolved_roots = []
-    for _v6 in _v1 or ():
+    _v13: list[Path] = []
+    _v4: list[str] = []
+    real_root_cmps: list[str] = []
+    for _v8 in _v1 or ():
         try:
-            resolved_roots.append(Path(_v6).expanduser().resolve())
+            _v9 = _os.path.expanduser(str(_v8))
+            _v3 = _os.path.normcase(_os.path.normpath(_os.path.abspath(_v9)))
+            _v11 = _os.path.realpath(_v9)
+            _v10 = _os.path.normcase(_os.path.normpath(_v11))
+            _v13.append(Path(_v11))
+            _v4.append(_v3)
+            real_root_cmps.append(_v10)
         except OSError:
             continue
+    allowed_pre_cmps = tuple(dict.fromkeys(_v4 + real_root_cmps))
+
+    def _in_any_root(path_cmp: str, roots_cmp: tuple[str, ...] | list[str]) -> bool:
+        return any((path_cmp == r_cmp or path_cmp.startswith(r_cmp + _os.sep) for r_cmp in roots_cmp))
 
     def _must_in_roots(raw_val: str | Path, field: str) -> Path:
-        import os as _os
-        _v3 = str(raw_val or '')
-        if not _v3 or '\x00' in _v3:
+        _v3 = str(raw_val or '').strip()
+        if not _v3 or '\x00' in _v3 or _v3.startswith('~'):
             raise ValueError(f'{field} 路径为空或含非法字符')
-        _v2 = _os.path.normcase(_os.path.normpath(_os.path.abspath(_os.path.expanduser(_v3))))
-        _v1: Path | None = None
-        for _v7 in resolved_roots:
-            _v8 = _os.path.normcase(_os.path.normpath(str(_v7)))
-            if _v2 == _v8 or _v2.startswith(_v8 + _os.sep):
-                _v1 = _v7
-                break
-        if _v1 is None:
-            raise ValueError(f'{field} 越出沙箱允许目录，拒绝访问：{raw_val}（允许根：{[str(_v9) for _v9 in resolved_roots]}）')
+        _v1 = _os.path.normpath(_os.path.abspath(_v3))
+        _v2 = _os.path.normcase(_v1)
+        if not _in_any_root(_v2, allowed_pre_cmps):
+            raise ValueError(f'{field} 越出沙箱允许目录，拒绝访问')
         try:
-            _v4 = _os.path.realpath(_v2)
+            _v5 = _os.path.realpath(_v1)
         except OSError as _v0:
-            raise ValueError(f'{field} 路径不可解析：{raw_val}') from _v0
-        _v5 = _os.path.normcase(_v4)
-        _v6 = _os.path.normcase(_os.path.normpath(str(_v1)))
-        if _v5 != _v6 and (not _v5.startswith(_v6 + _os.sep)):
-            raise ValueError(f'{field} 越出沙箱允许目录，拒绝访问：{raw_val}（允许根：{[str(_v9) for _v9 in resolved_roots]}）')
-        return Path(_v4)
-    _v7: list[Path] = []
+            raise ValueError(f'{field} 路径不可解析') from _v0
+        _v4 = _os.path.normcase(_os.path.normpath(_v5))
+        if not _in_any_root(_v4, real_root_cmps):
+            raise ValueError(f'{field} 越出沙箱允许目录，拒绝访问')
+        return Path(_v5)
+    _v12: list[Path] = []
     for _v2 in req.input_paths:
-        _v7.append(_must_in_roots(_v2, 'input_paths'))
+        _v12.append(_must_in_roots(_v2, 'input_paths'))
     if req.output_dir:
-        _v4 = _must_in_roots(req.output_dir, 'output_dir')
-        for _v8 in _v7:
-            _v5 = (_v4 / f'{_v8.stem}{req.suffix}.png').resolve()
-            if _v5.parent != _v4 or not _v5.is_relative_to(_v4):
-                raise ValueError(f'输出路径越出 output_dir 沙箱：{_v5}')
+        _v6 = _must_in_roots(req.output_dir, 'output_dir')
+        for _v14 in _v12:
+            _v7 = (_v6 / f'{_v14.stem}{req.suffix}.png').resolve()
+            if _v7.parent != _v6 or not _v7.is_relative_to(_v6):
+                raise ValueError(f'输出路径越出 output_dir 沙箱：{_v7}')
     else:
-        for _v8 in _v7:
-            _v0 = _must_in_roots(_v8.parent / 'upscaled_2k', 'output_dir')
-            _v5 = (_v0 / f'{_v8.stem}{req.suffix}.png').resolve()
-            if _v5.parent != _v0 or not _v5.is_relative_to(_v0):
-                raise ValueError(f'输出路径越出默认输出沙箱：{_v5}')
+        for _v14 in _v12:
+            _v0 = _must_in_roots(_v14.parent / 'upscaled_2k', 'output_dir')
+            _v7 = (_v0 / f'{_v14.stem}{req.suffix}.png').resolve()
+            if _v7.parent != _v0 or not _v7.is_relative_to(_v0):
+                raise ValueError(f'输出路径越出默认输出沙箱：{_v7}')
 
 def _register_core_routes(app, submit_batch, status_of, _auth, allowed_file_roots=(), _guard_readonly=None) -> None:
 
