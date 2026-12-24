@@ -13,8 +13,17 @@ from flow_studio.ui.ui_widgets import FlowLayout, PasswordLineEdit, WideComboBox
 def _wrap_label(text: str) -> QLabel:
     _v0 = QLabel(text)
     _v0.setWordWrap(True)
-    _v0.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+    _v0.setMinimumWidth(0)
+    _v0.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
     return _v0
+
+def _flow_container(buttons: list[QPushButton]) -> QWidget:
+    _v2 = QWidget()
+    _v2.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+    _v1 = FlowLayout(_v2, margin=0, h_spacing=6, v_spacing=6)
+    for _v0 in buttons:
+        _v1.addWidget(_v0)
+    return _v2
 
 def _elastic_combo(combo: QComboBox, min_chars: int=8) -> QComboBox:
     combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -47,7 +56,6 @@ class OutputPanel(QWidget):
         _v4.setWidgetResizable(True)
         _v4.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         _v1 = QWidget()
-        _v1.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         _v2 = QVBoxLayout(_v1)
         _v2.setContentsMargins(0, 0, 4, 0)
         _v2.setSpacing(8)
@@ -169,19 +177,15 @@ class OutputPanel(QWidget):
         _v2.addRow('可用变量', _wrap_label('{task_id} {batch} {product} {segment} {copy} {platform} {model} {date} {time} {seq} {prompt_head} {resolution} {ext}（可含 / 子目录）'))
         self.preview_label = _wrap_label('')
         _v2.addRow('预览', self.preview_label)
-        _v7 = FlowLayout(h_spacing=6, v_spacing=6)
-        _v8 = QPushButton(qta.icon('fa5s.save'), '把当前模板存为命名方案')
-        _v8.clicked.connect(self._save_scheme)
-        _v7.addWidget(_v8)
+        _v7 = QPushButton(qta.icon('fa5s.save'), '把当前模板存为命名方案')
+        _v7.clicked.connect(self._save_scheme)
         _v4 = QPushButton(qta.icon('fa5s.file-import'), '导入命名方案 JSON')
         _v4.setToolTip('导入 {"方案名": "模板"} 格式 JSON（也可把文件拖到模板框）')
         _v4.clicked.connect(self._pick_scheme_file)
-        _v7.addWidget(_v4)
         _v6 = QPushButton(qta.icon('fa5s.paste'), '粘贴导入')
         _v6.setToolTip('从剪贴板粘贴命名模板，或 {方案名: 模板} JSON 导入方案')
         _v6.clicked.connect(self.paste_template)
-        _v7.addWidget(_v6)
-        _v2.addRow('', _v7)
+        _v2.addRow('', _flow_container([_v7, _v4, _v6]))
         return _v0
 
     def paste_template(self) -> bool:
@@ -430,7 +434,6 @@ class OutputPanel(QWidget):
         for _v2, _v5 in SUPPORTED_CLIENTS:
             self.mcp_client_combo.addItem(_v5, _v2)
         _v3.addRow('一键连 AI', self.mcp_client_combo)
-        _v7 = FlowLayout(h_spacing=6, v_spacing=6)
         self.mcp_auto_install_btn = QPushButton('⚡ 一键直连配置 + 装技能')
         self.mcp_auto_install_btn.setToolTip('自动写入本机 AI 客户端配置（先备份原文件）并安装「全自动出片」启动技能')
         self.mcp_auto_install_btn.clicked.connect(self._on_auto_install_mcp)
@@ -440,10 +443,10 @@ class OutputPanel(QWidget):
         self.mcp_export_script_btn = QPushButton('📦 导出双击脚本(.bat/.sh)')
         self.mcp_export_script_btn.setToolTip('导出 Windows(.bat) 与 macOS/Linux(.sh) 双击安装脚本及启动技能，发给小白双击即用')
         self.mcp_export_script_btn.clicked.connect(self._on_export_mcp_scripts)
-        for _v1 in (self.mcp_auto_install_btn, self.mcp_copy_cfg_btn, self.mcp_export_script_btn):
+        _v7 = [self.mcp_auto_install_btn, self.mcp_copy_cfg_btn, self.mcp_export_script_btn]
+        for _v1 in _v7:
             keep_button_text_visible(_v1)
-            _v7.addWidget(_v1)
-        _v3.addRow('', _v7)
+        _v3.addRow('', _flow_container(_v7))
         return _v0
 
     def _current_mcp_conn_params(self) -> dict:
@@ -523,34 +526,29 @@ class OutputPanel(QWidget):
         self.skill_list.setToolTip('把 skill zip 拖到列表上即可导入')
         enable_drop(self.skill_list, {'file'}, lambda paths, _t, _e: self._import_skill(paths), hint='松开导入技能包', on_reject=lambda msg: QMessageBox.warning(self, '拖拽', msg))
         _v7.addWidget(self.skill_list)
-        _v10 = FlowLayout(h_spacing=6, v_spacing=6)
         _v6 = QPushButton('导入 skill zip')
         _v6.clicked.connect(self._pick_skill_zip)
-        _v10.addWidget(_v6)
         _v3 = QPushButton('编辑正文')
         _v3.clicked.connect(self._edit_skill_body)
-        _v10.addWidget(_v3)
         _v4 = QPushButton('导出备份')
         _v4.clicked.connect(self._export_skill)
-        _v10.addWidget(_v4)
-        _v12 = QPushButton('启用/停用')
-        _v12.clicked.connect(self._toggle_skill)
-        _v10.addWidget(_v12)
-        _v7.addLayout(_v10)
+        _v11 = QPushButton('启用/停用')
+        _v11.clicked.connect(self._toggle_skill)
+        _v7.addWidget(_flow_container([_v6, _v3, _v4, _v11]))
         _v5 = QGridLayout()
         _v5.addWidget(QLabel('绑定矩阵'), 0, 0)
-        for _v1, _v11 in enumerate(TASK_TYPES, start=1):
-            _v5.addWidget(QLabel(TASK_TYPE_LABELS[_v11]), 0, _v1)
+        for _v1, _v10 in enumerate(TASK_TYPES, start=1):
+            _v5.addWidget(QLabel(TASK_TYPE_LABELS[_v10]), 0, _v1)
             _v5.setColumnStretch(_v1, 1)
         self.skill_bind_combos = {}
         for _v9, _v8 in enumerate(PLATFORMS, start=1):
             _v5.addWidget(QLabel(_v8), _v9, 0)
-            for _v1, _v11 in enumerate(TASK_TYPES, start=1):
+            for _v1, _v10 in enumerate(TASK_TYPES, start=1):
                 _v2 = _elastic_combo(WideComboBox(), min_chars=5)
-                _v2.setToolTip(f'{_v8} × {TASK_TYPE_LABELS[_v11]} 使用的技能包（空=不注入）')
-                _v2.currentIndexChanged.connect(lambda _i, p=_v8, t=_v11, c=_v2: self._bind_skill(p, t, c.currentData() or ''))
+                _v2.setToolTip(f'{_v8} × {TASK_TYPE_LABELS[_v10]} 使用的技能包（空=不注入）')
+                _v2.currentIndexChanged.connect(lambda _i, p=_v8, t=_v10, c=_v2: self._bind_skill(p, t, c.currentData() or ''))
                 _v5.addWidget(_v2, _v9, _v1)
-                self.skill_bind_combos[_v8, _v11] = _v2
+                self.skill_bind_combos[_v8, _v10] = _v2
         _v7.addLayout(_v5)
         self._refresh_skills()
         return _v0
