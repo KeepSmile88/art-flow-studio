@@ -12,7 +12,8 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 from flow_studio.common.app_meta import APP_ID
 MACOS_BUNDLE_ID = 'com.flowstudiopro.afs'
-_FULL_RUNTIME_PACKAGES: tuple[tuple[str, str | None], ...] = (('googleapiclient', 'google-api-python-client'), ('google.auth', 'google-auth'), ('google.oauth2', None), ('google_auth_oauthlib', 'google-auth-oauthlib'), ('google_auth_httplib2', 'google-auth-httplib2'), ('oauthlib', 'oauthlib'), ('requests_oauthlib', 'requests-oauthlib'), ('httplib2', 'httplib2'), ('certifi', 'certifi'), ('qtawesome', 'QtAwesome'), ('scenedetect', 'scenedetect'), ('onnxruntime', 'onnxruntime'), ('whisperx', 'whisperx'), ('faster_whisper', 'faster-whisper'), ('ctranslate2', 'ctranslate2'), ('torch', 'torch'), ('torchvision', 'torchvision'), ('torchaudio', 'torchaudio'))
+_FULL_RUNTIME_PACKAGES: tuple[tuple[str, str | None], ...] = (('cryptography', 'cryptography'), ('playwright', 'playwright'), ('PIL', 'pillow'), ('cv2', 'opencv-python'), ('numpy', 'numpy'), ('requests', 'requests'), ('socks', 'PySocks'), ('tomlkit', 'tomlkit'), ('platformdirs', 'platformdirs'), ('fastapi', 'fastapi'), ('uvicorn', 'uvicorn'), ('mcp', 'mcp'), ('googleapiclient', 'google-api-python-client'), ('google.auth', 'google-auth'), ('google.oauth2', None), ('google_auth_oauthlib', 'google-auth-oauthlib'), ('google_auth_httplib2', 'google-auth-httplib2'), ('oauthlib', 'oauthlib'), ('requests_oauthlib', 'requests-oauthlib'), ('httplib2', 'httplib2'), ('certifi', 'certifi'), ('qtawesome', 'QtAwesome'), ('scenedetect', 'scenedetect'), ('onnxruntime', 'onnxruntime'), ('safetensors', 'safetensors'), ('huggingface_hub', 'huggingface-hub'), ('transformers', 'transformers'), ('einops', 'einops'), ('spandrel', 'spandrel'), ('whisperx', 'whisperx'), ('faster_whisper', 'faster-whisper'), ('ctranslate2', 'ctranslate2'), ('torch', 'torch'), ('torchvision', 'torchvision'), ('torchaudio', 'torchaudio'))
+_CORE_HIDDEN_IMPORTS: tuple[str, ...] = ('uvicorn.logging', 'uvicorn.loops.auto', 'uvicorn.protocols.http.auto', 'uvicorn.lifespan.on', 'cryptography.hazmat.primitives.ciphers.aead', 'cryptography.hazmat.primitives.kdf.pbkdf2', 'playwright.async_api', 'difflib', 'statistics', 'binascii', 'contextvars', 'struct', 'weakref', 'zlib', 'collections.abc')
 
 def _has_module(mod_name: str) -> bool:
     try:
@@ -37,7 +38,7 @@ def build_pyinstaller_command(*, platform_name: str | None=None, python_exe: str
     is_mac = plat == 'darwin'
     data_sep = ';' if is_win else ':'
     name = app_display_name or ('Art Flow Studio' if is_mac else APP_ID)
-    cmd: list[str] = [py, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir', f'--name={name}', f'--distpath={dist_dir}', f'--workpath={work_dir}', f'--specpath={work_dir}', f'--add-data={assets}{data_sep}assets', f"--add-data={PROJECT_ROOT / 'extension'}{data_sep}extension", '--collect-submodules=flow_studio', '--hidden-import=uvicorn.logging', '--hidden-import=uvicorn.loops.auto', '--hidden-import=uvicorn.protocols.http.auto', '--hidden-import=uvicorn.lifespan.on', '--exclude-module=pytest', '--exclude-module=ruff']
+    cmd: list[str] = [py, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir', f'--name={name}', f'--distpath={dist_dir}', f'--workpath={work_dir}', f'--specpath={work_dir}', f'--add-data={assets}{data_sep}assets', f"--add-data={PROJECT_ROOT / 'extension'}{data_sep}extension", '--collect-submodules=flow_studio', *(f'--hidden-import={mod}' for mod in _CORE_HIDDEN_IMPORTS), '--exclude-module=pytest', '--exclude-module=ruff']
     if is_win:
         cmd.extend(['--windowed', '--contents-directory=.', f"--icon={assets / 'icon.ico'}"])
     elif is_mac:
