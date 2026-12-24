@@ -1664,7 +1664,7 @@ class PoolPageMixin:
                         _v17 = _decrypt_backup_secret(self.ctx.vault, str(_v13), _v2)
                     except (ValueError, TypeError):
                         _v24 += 1
-                        _log.warning('备份 secret 密文本地不可解已跳过：%s', _v13, exc_info=True)
+                        _log.warning('备份中存在本地不可解的加密项，已跳过', exc_info=True)
                         continue
                     self.ctx.db.set_secret(str(_v13), _v17, self.ctx.vault)
                     _v22 += 1

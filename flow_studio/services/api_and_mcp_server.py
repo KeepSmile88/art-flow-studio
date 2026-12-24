@@ -208,15 +208,28 @@ def _check_upscale_sandbox(req: UpscaleBatchRequest, roots) -> None:
             continue
 
     def _must_in_roots(raw_val: str | Path, field: str) -> Path:
-        if not raw_val or '\x00' in str(raw_val):
+        import os as _os
+        _v3 = str(raw_val or '')
+        if not _v3 or '\x00' in _v3:
             raise ValueError(f'{field} 路径为空或含非法字符')
+        _v2 = _os.path.normcase(_os.path.normpath(_os.path.abspath(_os.path.expanduser(_v3))))
+        _v1: Path | None = None
+        for _v7 in resolved_roots:
+            _v8 = _os.path.normcase(_os.path.normpath(str(_v7)))
+            if _v2 == _v8 or _v2.startswith(_v8 + _os.sep):
+                _v1 = _v7
+                break
+        if _v1 is None:
+            raise ValueError(f'{field} 越出沙箱允许目录，拒绝访问：{raw_val}（允许根：{[str(_v9) for _v9 in resolved_roots]}）')
         try:
-            p = Path(str(raw_val)).expanduser().resolve()
+            _v4 = _os.path.realpath(_v2)
         except OSError as _v0:
             raise ValueError(f'{field} 路径不可解析：{raw_val}') from _v0
-        if not any((p == root or p.is_relative_to(root) for root in resolved_roots)):
-            raise ValueError(f'{field} 越出沙箱允许目录，拒绝访问：{raw_val}（允许根：{[str(_v1) for _v1 in resolved_roots]}）')
-        return p
+        _v5 = _os.path.normcase(_v4)
+        _v6 = _os.path.normcase(_os.path.normpath(str(_v1)))
+        if _v5 != _v6 and (not _v5.startswith(_v6 + _os.sep)):
+            raise ValueError(f'{field} 越出沙箱允许目录，拒绝访问：{raw_val}（允许根：{[str(_v9) for _v9 in resolved_roots]}）')
+        return Path(_v4)
     _v7: list[Path] = []
     for _v2 in req.input_paths:
         _v7.append(_must_in_roots(_v2, 'input_paths'))
