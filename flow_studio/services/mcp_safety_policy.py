@@ -71,8 +71,6 @@ class _ExtStub(str):
         return False
     def __mro_entries__(self, _bases):
         return (_ExtStub,)
-    def get(self, _key, default=None):
-        return default
     def items(self):
         return ()
     def keys(self):
