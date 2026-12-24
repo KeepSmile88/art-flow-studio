@@ -81,6 +81,22 @@ class AppContext:
             self.engine.kick()
 
     def _notify_crash(self, crash_path, exc_text: str) -> None:
+        from flow_studio.common.app_meta import NATIVE_CORE_PREVIEW_MSG, is_preview_stub, show_native_core_required_dialog
+        if '_ExtStub' in str(exc_text) or is_preview_stub(getattr(self, 'engine', None)):
+            self.log.info('源码预览模式提示', NATIVE_CORE_PREVIEW_MSG)
+            try:
+                from PySide6.QtCore import QTimer
+                from PySide6.QtWidgets import QApplication
+                app = QApplication.instance()
+                if app is None or app.platformName() == 'offscreen':
+                    return
+
+                def show_preview():
+                    show_native_core_required_dialog(app.activeWindow())
+                QTimer.singleShot(0, app, show_preview)
+            except Exception:
+                _log.debug('可预期异常已忽略（_notify_crash preview）', exc_info=True)
+            return
         self.log.error('程序异常已捕捉', f'{exc_text}；崩溃日志：{crash_path}')
         try:
             from PySide6.QtCore import QTimer

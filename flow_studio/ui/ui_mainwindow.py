@@ -715,6 +715,10 @@ class MainWindow(QMainWindow, PoolPageMixin, SettingsPageMixin):
         return _v0
 
     def open_frame_extract_window(self, files=None):
+        from flow_studio.common.app_meta import is_preview_stub, show_native_core_required_dialog
+        if is_preview_stub(getattr(self.ctx, 'engine', None)):
+            show_native_core_required_dialog(self, '视频抽帧（关键帧 / 分镜）')
+            return None
         from flow_studio.ui.ui_frame_extract import FrameExtractWindow
         _v0 = getattr(self, '_frame_extract_window', None)
         if _v0 is None:
@@ -730,6 +734,10 @@ class MainWindow(QMainWindow, PoolPageMixin, SettingsPageMixin):
         return _v0
 
     def open_local_upscaler_window(self, files=None):
+        from flow_studio.common.app_meta import is_preview_stub, show_native_core_required_dialog
+        if is_preview_stub(getattr(self.ctx, 'engine', None)):
+            show_native_core_required_dialog(self, '本地无损 2K 放大（色彩锁死）')
+            return None
         from flow_studio.ui.ui_local_upscaler import LocalUpscalerWindow
         _v0 = getattr(self, '_local_upscaler_window', None)
         if _v0 is None:
@@ -745,6 +753,10 @@ class MainWindow(QMainWindow, PoolPageMixin, SettingsPageMixin):
         return _v0
 
     def open_color_studio_window(self, files=None):
+        from flow_studio.common.app_meta import is_preview_stub, show_native_core_required_dialog
+        if is_preview_stub(getattr(self.ctx, 'engine', None)):
+            show_native_core_required_dialog(self, '专业批量调色工作台（AI 校色）')
+            return None
         from flow_studio.ui.color_studio_dialog import ColorStudioWindow
         _v0 = getattr(self, '_color_studio_window', None)
         if _v0 is None:
@@ -773,6 +785,10 @@ class MainWindow(QMainWindow, PoolPageMixin, SettingsPageMixin):
         return _v0
 
     def open_image_qa_window(self, files=None):
+        from flow_studio.common.app_meta import is_preview_stub, show_native_core_required_dialog
+        if is_preview_stub(getattr(self.ctx, 'engine', None)):
+            show_native_core_required_dialog(self, '全维度图像质检打分')
+            return None
         from flow_studio.ui.ui_image_qa import ImageQaWindow
         _v0 = getattr(self, '_image_qa_window', None)
         if _v0 is None:
@@ -788,6 +804,10 @@ class MainWindow(QMainWindow, PoolPageMixin, SettingsPageMixin):
         return _v0
 
     def open_face_sorter_window(self, source_dir=None):
+        from flow_studio.common.app_meta import is_preview_stub, show_native_core_required_dialog
+        if is_preview_stub(getattr(self.ctx, 'engine', None)):
+            show_native_core_required_dialog(self, '智能人脸与语义分拣')
+            return None
         from flow_studio.ui.ui_face_sorter import FaceSorterWindow
         _v0 = getattr(self, '_face_sorter_window', None)
         if _v0 is None:
@@ -814,6 +834,10 @@ class MainWindow(QMainWindow, PoolPageMixin, SettingsPageMixin):
         return _v0
 
     def open_prompt_lab_window(self, prompt_text: str | None=None, corpus_prompts: list[str] | None=None):
+        from flow_studio.common.app_meta import is_preview_stub, show_native_core_required_dialog
+        if is_preview_stub(getattr(self.ctx, 'engine', None)):
+            show_native_core_required_dialog(self, 'Prompt 实验室（爆款拆词 / 体检）')
+            return None
         from flow_studio.ui.prompt_lab_dialog import PromptLabWindow
         _v2 = getattr(self, '_prompt_lab_window', None)
         if _v2 is None:
@@ -840,6 +864,10 @@ class MainWindow(QMainWindow, PoolPageMixin, SettingsPageMixin):
         return _v2
 
     def open_viral_pipeline_window(self, source_url: str='', local_path: str=''):
+        from flow_studio.common.app_meta import is_preview_stub, show_native_core_required_dialog
+        if is_preview_stub(getattr(self.ctx, 'engine', None)):
+            show_native_core_required_dialog(self, 'FB 爆款全链路闭环流水线')
+            return None
         from flow_studio.ui.ui_viral_pipeline import ViralPipelineWindow
         _v0 = getattr(self, '_viral_pipeline_window', None)
         if _v0 is None:

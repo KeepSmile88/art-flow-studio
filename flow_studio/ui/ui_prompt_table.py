@@ -944,6 +944,10 @@ class PromptTableWidget(QWidget):
         self.sync_from_ledger()
 
     def submit_rows(self, rows: list[pr.PromptRow] | None) -> list[str]:
+        from flow_studio.common.app_meta import is_preview_stub, show_native_core_required_dialog
+        if is_preview_stub(getattr(self.ctx, 'engine', None)):
+            show_native_core_required_dialog(self, '批量生图 / 生视频调度引擎')
+            return []
         if getattr(self, '_submitting_in_progress', False):
             return []
         self._submitting_in_progress = True

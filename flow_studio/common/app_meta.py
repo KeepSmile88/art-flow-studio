@@ -132,3 +132,34 @@ def changelog_html() -> str:
         _v1 = ''.join((f'<li>{_html.escape(str(item))}</li>' for item in _v0))
         _v2.append(f'<h3>{_html.escape(str(_v3))}</h3><ul>{_v1}</ul>')
     return ''.join(_v2)
+RELEASES_URL = 'https://github.com/KeepSmile88/art-flow-studio/releases'
+NATIVE_CORE_PREVIEW_MSG = '当前为源码预览环境，原生加速核心引擎请从 Releases 下载官方预编译安装包使用。'
+
+def is_preview_stub(obj: object) -> bool:
+    if obj is None:
+        return False
+    cls = obj if isinstance(obj, type) else type(obj)
+    return cls.__name__ == '_ExtStub'
+
+def show_native_core_required_dialog(parent=None, feature: str='') -> None:
+    try:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        _v0 = QApplication.instance()
+        if _v0 is None or _v0.platformName() == 'offscreen':
+            return
+        _v1 = QMessageBox(parent)
+        _v1.setIcon(QMessageBox.Icon.Information)
+        _v1.setWindowTitle(f'{APP_FULL_NAME} — 源码预览模式')
+        _v3 = f'「{feature}」需要原生加速核心引擎支持。\n\n' if feature else ''
+        _v1.setText(f'{_v3}{NATIVE_CORE_PREVIEW_MSG}')
+        _v1.setInformativeText(f'官方预编译安装包已内置全部原生核心引擎（Windows / macOS / Linux 开箱即用）：\n{RELEASES_URL}')
+        _v2 = _v1.addButton('前往 Releases 下载', QMessageBox.ButtonRole.AcceptRole)
+        _v1.addButton('知道了', QMessageBox.ButtonRole.RejectRole)
+        _v1.setDefaultButton(_v2)
+        _v1.exec()
+        if _v1.clickedButton() is _v2:
+            QDesktopServices.openUrl(QUrl(RELEASES_URL))
+    except Exception:
+        pass
