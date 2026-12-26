@@ -39,7 +39,7 @@ def build_pyinstaller_command(*, platform_name: str | None=None, python_exe: str
     _v6 = _v11 == 'darwin'
     _v3 = ';' if _v7 else ':'
     _v9 = app_display_name or ('Art Flow Studio' if _v6 else APP_ID)
-    _v1: list[str] = [_v12, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir', f'--name={_v9}', f'--distpath={_v4}', f'--workpath={_v14}', f'--specpath={_v14}', f'--add-data={_v0}{_v3}assets', f"--add-data={PROJECT_ROOT / 'extension'}{_v3}extension", '--collect-submodules=flow_studio', *(f'--hidden-import={mod}' for mod in _CORE_HIDDEN_IMPORTS), '--exclude-module=pytest', '--exclude-module=ruff', '--exclude-module=mcp.cli', '--exclude-module=fastapi.cli']
+    _v1: list[str] = [_v12, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir', f'--name={_v9}', f'--distpath={_v4}', f'--workpath={_v14}', f'--specpath={_v14}', f'--add-data={_v0}{_v3}assets', f"--add-data={PROJECT_ROOT / 'extension'}{_v3}extension", '--collect-submodules=flow_studio', '--collect-submodules=transformers.pipelines', *(f'--hidden-import={mod}' for mod in _CORE_HIDDEN_IMPORTS), '--exclude-module=pytest', '--exclude-module=ruff', '--exclude-module=mcp.cli', '--exclude-module=fastapi.cli']
     if _v7:
         _v1.extend(['--windowed', '--contents-directory=.', f"--icon={_v0 / 'icon.ico'}"])
     elif _v6:

@@ -18,3 +18,4 @@ onnxruntime==1.32.0
 safetensors==0.8.0
 einops==0.8.2
 spandrel==0.4.2
+transformers==4.57.6

@@ -133,6 +133,14 @@ class PreviewRenderWorker(QThread):
                 self._proxy_cache.clear()
                 self._committed_cache = None
 
+    def ensure_running(self) -> None:
+        if self.isRunning():
+            return
+        self.wait(300)
+        with self._cond:
+            self._stop = False
+        self.start()
+
     def shutdown(self) -> None:
         with self._cond:
             self._stop = True
@@ -200,21 +208,26 @@ class FilmstripThumbWorker(QThread):
         self._cancel.set()
 
     def run(self) -> None:
-        for _v1 in self._paths:
+        for _v2 in self._paths:
             if self._cancel.is_set():
                 return
             try:
-                _v2 = QImageReader(_v1)
-                _v2.setAutoTransform(True)
-                _v4 = _v2.size()
-                if _v4.isValid() and max(_v4.width(), _v4.height()) > self._edge:
-                    _v3 = _v4.scaled(QSize(self._edge, self._edge), Qt.AspectRatioMode.KeepAspectRatio)
-                    _v2.setScaledSize(_v3)
-                _v0 = _v2.read()
-                if not _v0.isNull():
-                    self.thumb_ready.emit(_v1, _v0)
+                _v3 = QImageReader(_v2)
+                _v3.setAutoTransform(True)
+                if hasattr(_v3, 'setAllocationLimit'):
+                    _v3.setAllocationLimit(0)
+                _v6 = _v3.size()
+                if _v6.isValid() and max(_v6.width(), _v6.height()) > self._edge:
+                    _v5 = _v6.scaled(QSize(self._edge, self._edge), Qt.AspectRatioMode.KeepAspectRatio)
+                    _v3.setScaledSize(_v5)
+                _v1 = _v3.read()
+                if _v1.isNull():
+                    _v4, _v0 = cg.load_image_float32(_v2, max_edge=self._edge)
+                    _v1 = _rgb_f32_to_qimage(_v4)
+                if not _v1.isNull():
+                    self.thumb_ready.emit(_v2, _v1)
             except Exception:
-                _log.debug('解码胶片缩略图忽略异常：%s', _v1, exc_info=True)
+                _log.debug('解码胶片缩略图忽略异常：%s', _v2, exc_info=True)
 
 class MatchExposureWorker(QThread):
     finished_offsets = Signal(list, list, str, str)
@@ -306,6 +319,14 @@ class LargeFullResRenderWorker(QThread):
     def clear_cache(self) -> None:
         with self._cond:
             self._full_cache.clear()
+
+    def ensure_running(self) -> None:
+        if self.isRunning():
+            return
+        self.wait(300)
+        with self._cond:
+            self._stop = False
+        self.start()
 
     def shutdown(self) -> None:
         with self._cond:
@@ -2455,6 +2476,7 @@ class ColorLargePreviewWindow(QDialog):
     def _dispatch_full_render(self) -> None:
         if not self._current_path or self._pending_record is None:
             return
+        self._full_worker.ensure_running()
         if self._ticket_id <= 0:
             self._ticket_id = 1
         self._full_worker.submit_job(self._ticket_id, self._current_path, self._pending_record, active_mask=self._pending_act_mask, active_params=self._pending_act_params, active_feather=self._pending_act_feather)
@@ -2538,6 +2560,12 @@ class ColorLargePreviewWindow(QDialog):
             event.accept()
             return
         super().keyReleaseEvent(event)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._full_worker.ensure_running()
+        if self._current_path and self._pending_record is not None:
+            self._dispatch_full_render()
 
     def closeEvent(self, event) -> None:
         self._space_peeking = False
@@ -2912,6 +2940,7 @@ class ColorStudioWindow(QWidget):
         self.filmstrip.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.filmstrip.customContextMenuRequested.connect(self._show_filmstrip_menu)
         self.filmstrip.currentRowChanged.connect(self._on_filmstrip_row_changed)
+        self.filmstrip.itemClicked.connect(self._on_filmstrip_item_clicked)
         self.filmstrip.itemSelectionChanged.connect(self._update_export_selected_btn_label)
         self.filmstrip.itemDoubleClicked.connect(lambda *_: self.open_large_preview_window())
         _v2.addWidget(self.filmstrip)
@@ -3366,35 +3395,50 @@ class ColorStudioWindow(QWidget):
         self.status_label.setText(str(msg))
 
     def add_files(self, paths) -> int:
-        _v2 = {os.path.normcase(_v4['path']) for _v4 in self.items}
-        _v3: list[Path] = []
-        for _v7 in paths or []:
-            if not _v7:
+        _v4 = {os.path.normcase(_v7['path']) for _v7 in self.items}
+        _v6: list[Path] = []
+        for _v10 in paths or []:
+            if not _v10:
                 continue
-            _v6 = Path(str(_v7)).expanduser()
-            if _v6.is_file() and _v6.suffix.lower() in cg.SUPPORTED_IMAGE_EXTS:
-                _v3.append(_v6.resolve())
-            elif _v6.is_dir():
+            _v9 = Path(str(_v10)).expanduser()
+            if _v9.is_file() and _v9.suffix.lower() in cg.SUPPORTED_IMAGE_EXTS:
+                _v6.append(_v9.resolve())
+            elif _v9.is_dir():
                 try:
-                    for _v10 in sorted(_v6.iterdir()):
-                        if _v10.is_file() and _v10.suffix.lower() in cg.SUPPORTED_IMAGE_EXTS:
-                            _v3.append(_v10.resolve())
+                    for _v12 in sorted(_v9.iterdir()):
+                        if _v12.is_file() and _v12.suffix.lower() in cg.SUPPORTED_IMAGE_EXTS:
+                            _v6.append(_v12.resolve())
                 except OSError:
-                    _log.debug('扫描调色目录忽略异常：%s', _v6, exc_info=True)
+                    _log.debug('扫描调色目录忽略异常：%s', _v9, exc_info=True)
         _v0: list[str] = []
-        for _v1 in _v3:
-            _v5 = os.path.normcase(str(_v1))
-            if _v5 in _v2:
+        _v5: str = str(_v6[0]) if _v6 else ''
+        for _v1 in _v6:
+            _v2 = str(_v1)
+            _v8 = os.path.normcase(_v2)
+            if _v8 in _v4:
+                self._preview_worker.invalidate_cache(_v2)
                 continue
-            _v2.add(_v5)
-            _v8 = cg.load_grade_sidecar(_v1)
-            self.items.append({'path': str(_v1), 'record': _v8})
-            _v0.append(str(_v1))
-        if _v0:
-            _v9 = _v0[0] if self._current_index < 0 else ''
-            self._rebuild_filmstrip_view(select_path=_v9)
-            self._start_thumb_decoding(_v0)
-            self._set_status_msg(f'已载入 {len(_v0)} 张图片（当前灯箱共 {len(self.items)} 张）')
+            _v4.add(_v8)
+            _v11 = cg.load_grade_sidecar(_v1)
+            self.items.append({'path': _v2, 'record': _v11})
+            _v0.append(_v2)
+        _v14 = _v0[0] if _v0 else _v5
+        if _v14:
+            self._preview_worker.ensure_running()
+            _v3 = str(self.filter_combo.currentData() or 'active')
+            target_norm = os.path.normcase(_v14)
+            _v13 = next((_v7 for _v7 in self.items if os.path.normcase(_v7['path']) == target_norm), None)
+            if _v13 is not None and (not self._item_matches_filter(_v13, _v3)):
+                self.filter_combo.blockSignals(True)
+                self.filter_combo.set_value('all')
+                self.filter_combo.blockSignals(False)
+            self._rebuild_filmstrip_view(select_path=_v14)
+            if _v0:
+                self._start_thumb_decoding(_v0)
+                self._set_status_msg(f'已载入 {len(_v0)} 张图片（当前灯箱共 {len(self.items)} 张）')
+            else:
+                self._schedule_preview_render(immediate=True, reset_view=True)
+                self._set_status_msg(f'已定位并刷新图片预览：{Path(_v14).name}')
         return len(_v0)
 
     def clear_items(self) -> None:
@@ -3597,15 +3641,16 @@ class ColorStudioWindow(QWidget):
             if _v0 is not None:
                 _v5.setIcon(_v0)
             self.filmstrip.addItem(_v5)
-            if _v4 and _v2['path'] == _v4:
+            if _v4 and os.path.normcase(_v2['path']) == os.path.normcase(_v4):
                 _v7 = _v8
         self.film_count_label.setText(f'胶片灯箱（显示 {len(self._visible_indices)} / 共 {len(self.items)} 张）')
-        self.filmstrip.blockSignals(False)
         if self._visible_indices:
             _v1 = _v7 if _v7 >= 0 else 0
             self.filmstrip.setCurrentRow(_v1)
+            self.filmstrip.blockSignals(False)
             self._on_filmstrip_row_changed(_v1)
         else:
+            self.filmstrip.blockSignals(False)
             self._current_index = -1
             self.canvas.clear_images()
             self.histogram.set_histogram({})
@@ -3626,6 +3671,17 @@ class ColorStudioWindow(QWidget):
         if not _v1 and 0 <= self._current_index < len(self.items):
             return [self._current_index]
         return _v1
+
+    def _on_filmstrip_item_clicked(self, item: QListWidgetItem) -> None:
+        _v1 = self.filmstrip.row(item)
+        if not 0 <= _v1 < len(self._visible_indices):
+            return
+        if _v1 != self.filmstrip.currentRow():
+            self.filmstrip.setCurrentRow(_v1)
+            return
+        _v0 = self._visible_indices[_v1]
+        if _v0 != self._current_index or self.canvas._graded_pix is None:
+            self._on_filmstrip_row_changed(_v1)
 
     def _on_filmstrip_row_changed(self, vis_row: int) -> None:
         if not 0 <= vis_row < len(self._visible_indices):
@@ -4830,6 +4886,7 @@ class ColorStudioWindow(QWidget):
         _v1 = self.canvas.selection_mask if self.has_active_selection else None
         _v2 = self._active_local_params if _v1 is not None else None
         _v0 = float(self.feather_spin.value()) if _v1 is not None else 0.0
+        self._preview_worker.ensure_running()
         self._preview_worker.submit_job(self._current_ticket_id, _v3['path'], _v4, active_mask=_v1, active_params=_v2, active_feather=_v0, auto_download_awb=False)
 
     def _on_preview_frame_ready(self, ticket_id: int, img_path: str, orig_qimg: QImage, graded_qimg: QImage, hist: dict) -> None:
@@ -4837,11 +4894,12 @@ class ColorStudioWindow(QWidget):
             return
         if not 0 <= self._current_index < len(self.items):
             return
-        if self.items[self._current_index]['path'] != img_path:
+        _v0 = self.items[self._current_index]['path']
+        if os.path.normcase(_v0) != os.path.normcase(img_path):
             return
-        _v0 = bool(getattr(self, '_pending_reset_view', False))
+        _v1 = bool(getattr(self, '_pending_reset_view', False))
         self._pending_reset_view = False
-        self.canvas.set_images(orig_qimg, graded_qimg, reset_view=_v0)
+        self.canvas.set_images(orig_qimg, graded_qimg, reset_view=_v1)
         self.histogram.set_histogram(hist)
         self.levels_widget.set_histogram(hist)
         self.curves_widget.set_histogram(hist)
@@ -5352,6 +5410,12 @@ class ColorStudioWindow(QWidget):
             _v15.append(_v3)
         self._set_status_msg(' · '.join(_v15))
         return len(_v31)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._preview_worker.ensure_running()
+        if 0 <= self._current_index < len(self.items) and self.canvas._graded_pix is None:
+            self._schedule_preview_render(immediate=True, reset_view=True)
 
     def closeEvent(self, event) -> None:
         if self._is_exporting():

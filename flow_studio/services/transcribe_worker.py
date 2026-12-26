@@ -128,35 +128,55 @@ def _offline_punkt_guard():
             _v2.download = _v3
 
 def _ensure_transformers_pipeline_ready() -> None:
+    import importlib
+    import importlib.util
     import types
     import transformers
-    _v7 = sys.modules.get('transformers', transformers)
+    _v10 = sys.modules.get('transformers', transformers)
     try:
-        _ = _v7.Pipeline
+        cls = getattr(_v10, 'Pipeline')
+        if cls is not None:
+            _v10.__dict__['Pipeline'] = cls
+            return
+    except Exception as _v3:
+        _dbg(f'顶层 transformers.Pipeline 未就绪（{_v3}），尝试子模块直连挂载')
+    try:
+        _v0 = importlib.import_module('transformers.pipelines.base')
+        importlib.import_module('transformers.pipelines.pt_utils')
+        _v10 = sys.modules.get('transformers', _v10)
+        setattr(_v10, 'Pipeline', _v0.Pipeline)
+        _v10.__dict__['Pipeline'] = _v0.Pipeline
         return
-    except Exception as _v2:
-        _dbg(f'标准 transformers.Pipeline 懒加载失败（{_v2}），启用轻量包壳自愈')
+    except Exception as _v6:
+        _dbg(f'直连 transformers.pipelines.base 受阻（{_v6}），启用 FrozenImporter 兼容包壳')
     try:
-        _v6 = getattr(_v7, '__file__', '') or ''
-        _v3 = Path(_v6).resolve().parent / 'pipelines'
-        if not _v3.is_dir():
+        _v8 = importlib.util.find_spec('transformers.pipelines')
+        _v5 = list(_v8.submodule_search_locations or []) if _v8 is not None else []
+        if not _v5:
+            _v9 = getattr(_v10, '__file__', '') or ''
+            if _v9:
+                _v1 = Path(_v9).resolve().parent / 'pipelines'
+                if _v1.is_dir():
+                    _v5 = [str(_v1)]
+        if not _v5:
             return
         sys.modules.pop('transformers.pipelines', None)
-        _v5 = types.ModuleType('transformers.pipelines')
-        _v5.__path__ = [str(_v3)]
-        _v5.__package__ = 'transformers.pipelines'
-        _v5.__file__ = str(_v3 / '__init__.py')
-        sys.modules['transformers.pipelines'] = _v5
-        import importlib
+        _v7 = types.ModuleType('transformers.pipelines')
+        _v7.__path__ = _v5
+        _v7.__package__ = 'transformers.pipelines'
+        if _v8 is not None:
+            _v7.__spec__ = _v8
+        sys.modules['transformers.pipelines'] = _v7
         _v0 = importlib.import_module('transformers.pipelines.base')
         _v4 = importlib.import_module('transformers.pipelines.pt_utils')
-        _v5.Pipeline = _v0.Pipeline
-        _v5.pt_utils = _v4
-        _v7 = sys.modules.get('transformers', _v7)
-        setattr(_v7, 'Pipeline', _v0.Pipeline)
-        setattr(_v7, 'pipelines', _v5)
-    except Exception as _v1:
-        _dbg(f'轻量挂载 transformers.Pipeline 自愈失败：{_v1}')
+        _v7.Pipeline = _v0.Pipeline
+        _v7.pt_utils = _v4
+        _v10 = sys.modules.get('transformers', _v10)
+        setattr(_v10, 'Pipeline', _v0.Pipeline)
+        _v10.__dict__['Pipeline'] = _v0.Pipeline
+        setattr(_v10, 'pipelines', _v7)
+    except Exception as _v2:
+        _dbg(f'轻量挂载 transformers.Pipeline 自愈失败：{_v2}')
 
 def _import_whisperx():
     _ensure_transformers_pipeline_ready()
