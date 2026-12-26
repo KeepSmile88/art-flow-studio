@@ -7,7 +7,10 @@ import os
 import sys
 from pathlib import Path
 os.environ['QT_API'] = 'pyside6'
-sys.path.insert(0, str(Path(__file__).parent))
+if not getattr(sys, 'frozen', False):
+    _entry_root = str(Path(__file__).resolve().parent)
+    if _entry_root not in sys.path:
+        sys.path.insert(0, _entry_root)
 from flow_studio.common.app_meta import APP_NAME, APP_VERSION, ORG_NAME, format_version
 from flow_studio.common.config_manager import AppDirs, ConfigManager
 from flow_studio.common.instance_lock import InstanceLock, instance_lock_path
@@ -28,6 +31,7 @@ class AppContext:
     def __init__(self, root: str | Path | None=None):
         self.dirs = AppDirs(root)
         self.config = ConfigManager(self.dirs)
+        self._bootstrap_runtime_bin_paths()
         try:
             from flow_studio.services.transcriber import reset_transcribe_shutdown
             from flow_studio.ui.ui_widgets import reset_background_calls
@@ -79,6 +83,25 @@ class AppContext:
         self.mcp_service = None
         if self.ledger.count_state('PENDING'):
             self.engine.kick()
+
+    def _bootstrap_runtime_bin_paths(self) -> None:
+        try:
+            from flow_studio.services.video_downloader import POSIX_SYSTEM_BIN_DIRS, ensure_system_binary_symlink
+            _v1 = [_v4 for _v4 in os.environ.get('PATH', '').split(os.pathsep) if _v4]
+            _v5 = {os.path.normcase(_v4) for _v4 in _v1}
+            _v2 = [str(self.dirs.bin_dir)]
+            if sys.platform != 'win32':
+                _v2.extend((_v4 for _v4 in POSIX_SYSTEM_BIN_DIRS if Path(_v4).is_dir()))
+            for _v0 in _v2:
+                _v3 = os.path.normcase(_v0)
+                if _v3 not in _v5:
+                    _v1.append(_v0)
+                    _v5.add(_v3)
+            os.environ['PATH'] = os.pathsep.join(_v1)
+            if sys.platform != 'win32':
+                ensure_system_binary_symlink('ffmpeg', self.dirs.bin_dir)
+        except Exception:
+            _log.debug('初始化运行期二进制 PATH 与软链跳过', exc_info=True)
 
     def _notify_crash(self, crash_path, exc_text: str) -> None:
         from flow_studio.common.app_meta import NATIVE_CORE_PREVIEW_MSG, is_preview_stub, show_native_core_required_dialog
@@ -514,7 +537,7 @@ class AppContext:
         _v2 = (_v3.bound_instance_of(_v8) if _v3 is not None else '') or str(getattr(account, 'plugin_instance_id', '') or '').strip()
         if _v2 and (not force_open):
             return {'ok': True, 'launched': False, 'instance_id': _v2}
-        _v12 = str(getattr(account, 'chrome_user_data_dir', '') or '').strip()
+        _v12 = str(getattr(account, 'chrome_user_data_dir', '') or '').strip() or str(self.config.get('browser.chrome_user_data_dir', '') or '').strip()
         if not _v12:
             _v6 = attach_mod.chrome_user_data_dirs()
             _v12 = str(_v6[0]) if _v6 else ''
@@ -918,8 +941,18 @@ class AppContext:
             from flow_studio.core import attach as attach_mod
             if getattr(account, 'is_attached', False) and getattr(account, 'cdp_port', 0) > 0 and getattr(account, 'chrome_profile_dir', '') and (not attach_mod.probe_cdp(account.cdp_port, getattr(account, 'cdp_host', '127.0.0.1') or '127.0.0.1')):
                 await asyncio.to_thread(self._auto_launch_attached_account, account)
-            _v0 = await self.browser.open_session(account.platform, account.id)
-            await self.browser.set_visible(_v0, visible)
+            _v2 = await self.browser.open_session(account.platform, account.id)
+            await self.browser.set_visible(_v2, visible)
+            if not getattr(account, 'is_attached', False) and _v2.page is not None:
+                _v0 = str(getattr(_v2.page, 'url', '') or '').strip()
+                if not _v0 or _v0.lower().startswith('about:blank'):
+                    _v1 = get_meta(account.platform)
+                    _v3 = str(self.config.get(f'platforms.{account.platform}.url', '') or '') or _v1.home_url
+                    try:
+                        await _v2.page.goto(_v3, wait_until='domcontentloaded', timeout=45000)
+                    except Exception:
+                        _log.debug('内置浏览器打开主页导航忽略异常：%s', _v2.key, exc_info=True)
+                await self.browser.probe_session_login(account.platform, account.id, emit_event=True)
         self.browser.submit(_run(), on_done=lambda err, _res: self._feedback(title, '已接入并置前' if err is None else f'接入失败：{err}\n若该配置档浏览器已在运行，CDP 端口不会监听（Chrome 136+ 默认目录忽略调试参数，这不是未登录）：请改插件通道，或关掉该窗口后由程序带独立目录启动（二选一）', err is None))
 
     def show_browser(self, account) -> None:
@@ -1084,32 +1117,32 @@ class AppContext:
             return
 
         async def _run():
-            _v2 = get_meta(account.platform)
-            _v5 = await self.browser.open_session(account.platform, account.id)
-            _v3 = _v5.page
-            await _v3.goto(_v2.login_url, wait_until='domcontentloaded')
-            _v4 = False
+            _v3 = get_meta(account.platform)
+            _v6 = await self.browser.open_session(account.platform, account.id)
+            _v4 = _v6.page
+            await _v4.goto(_v3.login_url, wait_until='domcontentloaded')
+            _v5 = False
             for _ in range(60):
                 await asyncio.sleep(1.5)
-                _v6 = await self._snapshot(_v3)
-                _v0 = decide_login_action(_v6, cred.get('email', ''), bool(cred.get('password')), bool(cred.get('totp_secret')), _v4)
-                self.log.info(f'自动登录步骤 {_v0}', account=_v5.key)
+                _v7 = await self._snapshot(_v4)
+                _v0 = decide_login_action(_v7, cred.get('email', ''), bool(cred.get('password')), bool(cred.get('totp_secret')), _v5)
+                self.log.info(f'自动登录步骤 {_v0}', account=_v6.key)
                 if _v0 == 'fill_email':
-                    await _v3.locator("input[type='email']").first.fill(cred['email'])
-                    await _v3.keyboard.press('Enter')
+                    await _v4.locator("input[type='email']").first.fill(cred['email'])
+                    await _v4.keyboard.press('Enter')
                 elif _v0 == 'fill_password':
-                    await _v3.locator("input[type='password']").first.fill(cred['password'])
-                    await _v3.keyboard.press('Enter')
-                    _v4 = True
+                    await _v4.locator("input[type='password']").first.fill(cred['password'])
+                    await _v4.keyboard.press('Enter')
+                    _v5 = True
                 elif _v0 == 'fill_totp':
-                    _v1 = totp(cred['totp_secret'])
-                    await _v3.locator("input[name='totpPin'], #totpPin, input[autocomplete='one-time-code']").first.fill(_v1)
-                    await _v3.keyboard.press('Enter')
+                    _v2 = totp(cred['totp_secret'])
+                    await _v4.locator("input[name='totpPin'], #totpPin, input[autocomplete='one-time-code']").first.fill(_v2)
+                    await _v4.keyboard.press('Enter')
                 elif _v0 == 'pick_account':
-                    await _v3.get_by_text(cred['email']).first.click()
+                    await _v4.get_by_text(cred['email']).first.click()
                 elif _v0 == 'manual_captcha':
-                    await self.browser.set_visible(_v5, True)
-                    self.log.warn('出现验证码，已弹出窗口请手动完成', account=_v5.key)
+                    await self.browser.set_visible(_v6, True)
+                    self.log.warn('出现验证码，已弹出窗口请手动完成', account=_v6.key)
                     return self.manual_login(account)
                 elif _v0 == 'wrong_password':
                     self.pool.mark_unusable(account, '密码不正确，待核对')
@@ -1120,13 +1153,18 @@ class AppContext:
                 elif _v0 == 'rejected':
                     self.pool.mark_rate_limited(account, 'Google 拒绝登录')
                     return
-                if is_logged_in_url(_v3.url, _v2.hosts):
-                    self.pool.mark_idle(account, logged_in=True)
-                    self.engine.resume_platform_scheduling(account.platform, account.id)
-                    await self.browser.set_visible(_v5, False)
-                    self.log.info('自动登录成功', account=_v5.key)
-                    return
-            self.log.warn('自动登录超时转手动', account=_v5.key)
+                if is_logged_in_url(_v4.url, _v3.hosts):
+                    from flow_studio.platforms import create_adapter
+                    _v1 = create_adapter(account.platform, self.config.get(f'platforms.{account.platform}.selectors', {}) or {})
+                    if await _v1.check_login(_v4):
+                        _v6.last_url = str(_v4.url or '')
+                        _v6.last_logged_in = True
+                        self.pool.mark_idle(account, logged_in=True)
+                        self.engine.resume_platform_scheduling(account.platform, account.id)
+                        await self.browser.set_visible(_v6, False)
+                        self.log.info('自动登录成功', account=_v6.key)
+                        return
+            self.log.warn('自动登录超时转手动', account=_v6.key)
             self.manual_login(account)
         self.browser.submit(_run())
 

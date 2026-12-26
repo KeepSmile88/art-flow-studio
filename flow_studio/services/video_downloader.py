@@ -82,31 +82,91 @@ _AUTH_ERROR_RE = re.compile('cookies|sign in|log ?in|login required|private vide
 
 def is_auth_error(text: str) -> bool:
     return bool(_AUTH_ERROR_RE.search(text or ''))
+POSIX_SYSTEM_BIN_DIRS: tuple[str, ...] = ('/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin')
+
+def _extra_posix_bin_dirs(name: str='') -> list[Path]:
+    _v0 = [Path(_v2) for _v2 in POSIX_SYSTEM_BIN_DIRS]
+    try:
+        _v1 = Path.home()
+        if name == 'deno':
+            _v0.append(_v1 / '.deno' / 'bin')
+        _v0.extend([_v1 / '.local' / 'bin', _v1 / 'bin'])
+    except OSError:
+        pass
+    return _v0
+
+def _link_binary_into_dir(real_bin: Path, link_path: Path) -> str:
+    try:
+        link_path.parent.mkdir(parents=True, exist_ok=True)
+        if link_path.is_symlink() and (not link_path.exists()):
+            link_path.unlink(missing_ok=True)
+        if not link_path.exists() and (not link_path.is_symlink()):
+            os.symlink(str(real_bin), str(link_path))
+            _log.info('已为检测到的系统二进制创建软链接：%s -> %s', link_path, real_bin)
+        if link_path.is_file():
+            return str(link_path)
+    except OSError as _v0:
+        _log.debug('创建二进制软链接跳过（回退原路径 %s）：%s', real_bin, _v0)
+    return str(real_bin)
+
+def ensure_system_binary_symlink(name: str, bin_dir: str | Path | None=None, *, search_dirs: list[Path] | tuple[Path, ...] | None=None) -> str | None:
+    if sys.platform == 'win32':
+        return None
+    _v2 = list(search_dirs) if search_dirs is not None else _extra_posix_bin_dirs(name)
+    for _v3 in _v2:
+        _v1 = Path(_v3) / name
+        if not _v1.is_file() or not os.access(_v1, os.X_OK):
+            continue
+        if bin_dir is None:
+            return str(_v1)
+        _v0 = Path(bin_dir)
+        _v4 = _link_binary_into_dir(_v1, _v0 / name)
+        if name == 'ffmpeg':
+            _v5 = _v1.parent / 'ffprobe'
+            if _v5.is_file() and os.access(_v5, os.X_OK):
+                _link_binary_into_dir(_v5, _v0 / 'ffprobe')
+        return _v4
+    return None
 
 def find_binary(name: str, configured: str, bin_dir: str | Path) -> str | None:
-    _v2 = name + ('.exe' if sys.platform == 'win32' else '')
+    _v3 = name + ('.exe' if sys.platform == 'win32' else '')
     if configured:
-        _v5 = Path(configured)
-        if _v5.is_file():
-            return str(_v5)
+        _v7 = Path(configured).expanduser()
+        if _v7.is_file():
+            return str(_v7)
         return None
-    _v0 = Path(bin_dir) / _v2
-    if _v0.is_file():
-        return str(_v0)
-    _v3 = shutil.which(name)
-    if not _v3:
-        return None
-    try:
-        _v1 = Path.cwd().resolve()
-        _v4 = Path(_v3)
-        if not _v4.is_absolute():
-            _v4 = _v1 / _v4
-        if _v4.resolve().parent == _v1:
-            _log.warning('忽略当前目录下的 %s（防 cwd 二进制劫持）：%s；请放进 bin/ 或在设置里指定路径', name, _v3)
-            return None
-    except OSError:
-        return None
-    return _v3
+    _v1 = Path(bin_dir) / _v3
+    if _v1.is_symlink() and (not _v1.exists()):
+        try:
+            _v1.unlink(missing_ok=True)
+        except OSError:
+            pass
+    if _v1.is_file():
+        return str(_v1)
+    _v4 = shutil.which(name)
+    if _v4:
+        try:
+            _v2 = Path.cwd().resolve()
+            _v5 = Path(_v4)
+            if not _v5.is_absolute():
+                _v5 = _v2 / _v5
+            _v8 = _v5.resolve()
+            if _v8.parent == _v2:
+                _log.warning('忽略当前目录下的 %s（防 cwd 二进制劫持）：%s；请放进 bin/ 或在设置里指定路径', name, _v4)
+                _v4 = None
+            elif sys.platform == 'darwin' and bin_dir:
+                _v0 = Path(bin_dir)
+                _v6 = _link_binary_into_dir(Path(_v5), _v0 / _v3)
+                if name == 'ffmpeg':
+                    _v9 = Path(_v5).parent / 'ffprobe'
+                    if _v9.is_file() and os.access(_v9, os.X_OK):
+                        _link_binary_into_dir(_v9, _v0 / 'ffprobe')
+                return _v6
+        except OSError:
+            _v4 = None
+    if _v4:
+        return _v4
+    return ensure_system_binary_symlink(name, bin_dir)
 
 def normalize_url(url: str) -> str:
     from urllib.parse import parse_qs, urlparse

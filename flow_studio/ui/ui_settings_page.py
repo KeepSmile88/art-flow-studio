@@ -704,34 +704,87 @@ class SettingsPageMixin:
     def _setting_path_widget(self, key) -> QWidget:
         cfg = self.ctx.config
         from PySide6.QtWidgets import QFileDialog
+        is_browser_exe = key == 'browser.attach_chrome_path'
+        _v0 = QWidget()
+        _v4 = QHBoxLayout(_v0)
+        _v4.setContentsMargins(0, 0, 0, 0)
+        _v1 = str(self._default_value(key, '') or '')
+        edit = QLineEdit(str(cfg.get(key, _v1) or ''))
+        edit.setClearButtonEnabled(True)
+        edit.setPlaceholderText('留空 = 自动探测已装 Chrome（macOS 支持拖入或选择 .app）' if is_browser_exe else '留空 = bin/ 目录 → 系统 PATH 自动查找')
+        edit.setToolTip('可把可执行程序（或 macOS .app 应用包）直接拖到这里填路径')
+        from flow_studio.ui.ui_interaction import apply_path_validation
+        apply_path_validation(edit)
+        edit.textChanged.connect(lambda _t, e=edit: apply_path_validation(e))
+
+        def _commit_path(raw_text: str, e=edit, k=key) -> None:
+            _v0 = str(raw_text or '').strip()
+            if is_browser_exe and _v0:
+                from flow_studio.core.attach import resolve_browser_executable
+                _v0 = resolve_browser_executable(_v0)
+                if _v0 != e.text():
+                    e.setText(_v0)
+            cfg.set(k, _v0)
+        edit.editingFinished.connect(lambda e=edit: _commit_path(e.text()))
+        _v4.addWidget(edit, stretch=1)
+        _v3 = QPushButton(qta.icon('fa5s.folder-open'), '选择')
+        _v3.setToolTip('从文件管理器选择可执行程序（macOS 可直接选 .app）')
+
+        def _pick(_checked=False):
+            import sys as _sys
+            if is_browser_exe and _sys.platform == 'darwin':
+                _v0 = QFileDialog.getExistingDirectory(self, '选择浏览器 .app 应用包（如 /Applications/Google Chrome.app）', '/Applications')
+                if not _v0:
+                    _v0, _ = QFileDialog.getOpenFileName(self, '选择浏览器可执行文件', '/Applications')
+            else:
+                _v0, _ = QFileDialog.getOpenFileName(self, '选择可执行文件')
+            if _v0:
+                _commit_path(_v0)
+                if edit.text() != cfg.get(key, ''):
+                    edit.setText(str(cfg.get(key, '')))
+        _v3.clicked.connect(_pick)
+        _v4.addWidget(_v3)
+
+        def _dropped(paths, _text, _event):
+            _commit_path(paths[0])
+            if edit.text() != cfg.get(key, ''):
+                edit.setText(str(cfg.get(key, '')))
+        _v2 = {'file', 'dir'} if is_browser_exe else {'file'}
+        enable_drop(edit, _v2, _dropped, hint='松开填入路径', on_reject=lambda msg: QMessageBox.warning(self, '拖拽', msg))
+        _v0._path_edit = edit
+        return _v0
+
+    def _setting_dir_widget(self, key) -> QWidget:
+        cfg = self.ctx.config
+        from PySide6.QtWidgets import QFileDialog
         _v0 = QWidget()
         _v4 = QHBoxLayout(_v0)
         _v4.setContentsMargins(0, 0, 0, 0)
         _v1 = str(self._default_value(key, '') or '')
         _v2 = QLineEdit(str(cfg.get(key, _v1) or ''))
         _v2.setClearButtonEnabled(True)
-        _v2.setPlaceholderText('留空 = bin/ 目录 → 系统 PATH 自动查找')
-        _v2.setToolTip('可把可执行文件直接拖到这里填路径')
+        _v2.setPlaceholderText('留空 = 自动探测本机默认目录（可填自定义 User Data 或配置档目录）')
+        _v2.setToolTip('可把文件夹直接拖到这里填路径')
         from flow_studio.ui.ui_interaction import apply_path_validation
         apply_path_validation(_v2)
         _v2.textChanged.connect(lambda _t, e=_v2: apply_path_validation(e))
         _v2.editingFinished.connect(lambda k=key, e=_v2: cfg.set(k, e.text().strip()))
         _v4.addWidget(_v2, stretch=1)
-        _v3 = QPushButton(qta.icon('fa5s.folder-open'), '选择')
-        _v3.setToolTip('从文件管理器选择可执行文件')
+        _v3 = QPushButton(qta.icon('fa5s.folder-open'), '选择目录')
+        _v3.setToolTip('从文件管理器选择自定义目录')
 
-        def _pick(_checked=False, e=_v2, k=key):
-            _v0, _ = QFileDialog.getOpenFileName(self, '选择可执行文件')
+        def _pick_dir(_checked=False, e=_v2, k=key):
+            _v0 = QFileDialog.getExistingDirectory(self, '选择目录', e.text().strip() or '')
             if _v0:
                 e.setText(_v0)
                 cfg.set(k, _v0)
-        _v3.clicked.connect(_pick)
+        _v3.clicked.connect(_pick_dir)
         _v4.addWidget(_v3)
 
-        def _dropped(paths, _text, _event, e=_v2, k=key):
+        def _dropped_dir(paths, _text, _event, e=_v2, k=key):
             e.setText(paths[0])
             cfg.set(k, paths[0])
-        enable_drop(_v2, {'file'}, _dropped, hint='松开填入路径', on_reject=lambda msg: QMessageBox.warning(self, '拖拽', msg))
+        enable_drop(_v2, {'dir'}, _dropped_dir, hint='松开填入目录', on_reject=lambda msg: QMessageBox.warning(self, '拖拽', msg))
         _v0._path_edit = _v2
         return _v0
 
@@ -773,6 +826,8 @@ class SettingsPageMixin:
             _v0 = self._setting_select_widget(key, extra)
         elif kind == 'path':
             _v0 = self._setting_path_widget(key)
+        elif kind == 'dir':
+            _v0 = self._setting_dir_widget(key)
         else:
             _v0 = self._setting_text_widget(key)
         if not hasattr(self, '_setting_widgets'):

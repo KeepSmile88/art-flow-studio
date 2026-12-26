@@ -144,7 +144,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install --no-cache-dir -r requirements.txt -c constraints.txt
-          pip install --no-cache-dir -c constraints.txt torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 whisperx==3.8.6 scenedetect==0.6.7.1 onnxruntime
+          pip install --no-cache-dir -c constraints.txt torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 whisperx==3.8.6 scenedetect==0.6.7.1 onnxruntime safetensors==0.8.0 einops==0.8.2 spandrel==0.4.2 huggingface-hub==0.36.2
           pip install --no-cache-dir pyinstaller
 
       - name: 使用 Pillow 校对并生成全平台图标资产
@@ -286,7 +286,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt -c constraints.txt
-          pip install -c constraints.txt torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 whisperx==3.8.6 scenedetect==0.6.7.1 onnxruntime
+          pip install -c constraints.txt torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 whisperx==3.8.6 scenedetect==0.6.7.1 onnxruntime safetensors==0.8.0 einops==0.8.2 spandrel==0.4.2 huggingface-hub==0.36.2
           pip install pyinstaller
 
       - name: 使用 Pillow 生成全平台图标（含 icon.icns）
@@ -364,7 +364,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install --no-cache-dir -r requirements.txt -c constraints.txt
           pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0
-          pip install --no-cache-dir -c constraints.txt whisperx==3.8.6 scenedetect==0.6.7.1 onnxruntime
+          pip install --no-cache-dir -c constraints.txt whisperx==3.8.6 scenedetect==0.6.7.1 onnxruntime safetensors==0.8.0 einops==0.8.2 spandrel==0.4.2 huggingface-hub==0.36.2
           pip install --no-cache-dir pyinstaller
 
       - name: 使用 Pillow 生成全平台图标

@@ -15,8 +15,8 @@ from PySide6.QtGui import QColor, QDesktopServices, QFont, QGuiApplication, QIco
 from PySide6.QtWidgets import QAbstractItemView, QAbstractSlider, QAbstractSpinBox, QButtonGroup, QCheckBox, QColorDialog, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMenu, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 from flow_studio.common.app_meta import APP_SHORT_NAME, app_icon
 from flow_studio.core import color_grader as cg
-from flow_studio.core.skin_retouch import SKIN_PARAM_SPECS, SKIN_PRESETS
 from flow_studio.core import image_qa_scorer as iqa
+from flow_studio.core.skin_retouch import SKIN_PARAM_SPECS, SKIN_PRESETS
 from flow_studio.ui.edge_hide import set_always_on_top
 from flow_studio.ui.ui_drop import enable_drop
 from flow_studio.ui.ui_gallery import PanZoomView

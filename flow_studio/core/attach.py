@@ -91,25 +91,67 @@ def pick_bound_page(urls, hosts, preferred_url: str='') -> int | None:
             return _v0
     return None
 
-def chrome_candidates(platform_name: str | None=None, env=None) -> list[str]:
+def resolve_browser_executable(raw_path: str | Path, platform_name: str | None=None) -> str:
+    _v11 = str(raw_path or '').strip().strip('"')
+    if not _v11:
+        return ''
+    _v8 = (platform_name or sys.platform).lower()
+    _v1 = str(Path(_v11).expanduser()) if _v11.startswith('~') else _v11
+    _v7 = Path(_v1)
+    _v4 = _v7.suffix.lower() == '.app' or (_v7.is_dir() and (_v7 / 'Contents' / 'MacOS').is_dir())
+    if _v8 == 'darwin' and _v4:
+        _v6 = _v7 / 'Contents' / 'MacOS'
+        _v3 = _v7 / 'Contents' / 'Info.plist'
+        if _v3.is_file():
+            try:
+                import plistlib
+                with _v3.open('rb') as _v2:
+                    _v9 = plistlib.load(_v2)
+                _v0 = str((_v9 or {}).get('CFBundleExecutable') or '').strip()
+                if _v0 and (_v6 / _v0).is_file():
+                    return str(_v6 / _v0)
+            except Exception:
+                pass
+        if _v6.is_dir():
+            _v10 = _v7.stem
+            if (_v6 / _v10).is_file():
+                return str(_v6 / _v10)
+            for _v5 in sorted(_v6.iterdir()):
+                if _v5.is_file() and os.access(_v5, os.X_OK):
+                    return str(_v5)
+        return _v1
+    return _v1
+
+def chrome_candidates(platform_name: str | None=None, env=None, home=None) -> list[str]:
     platform_name = platform_name or sys.platform
     env = env if env is not None else os.environ
+    _v5 = Path(home) if home else Path.home()
     if platform_name.startswith('win'):
-        _v1 = [env.get('ProgramFiles', 'C:\\Program Files'), env.get('ProgramFiles(x86)', 'C:\\Program Files (x86)'), env.get('LOCALAPPDATA', '')]
-        return [str(Path(_v0) / 'Google' / 'Chrome' / 'Application' / 'chrome.exe') for _v0 in _v1 if _v0]
+        _v8 = [env.get('ProgramFiles', 'C:\\Program Files'), env.get('ProgramFiles(x86)', 'C:\\Program Files (x86)'), env.get('LOCALAPPDATA', '')]
+        _v4: list[str] = []
+        for _v6 in _v8:
+            if not _v6:
+                continue
+            _v9 = Path(_v6)
+            _v4.extend([str(_v9 / 'Google' / 'Chrome' / 'Application' / 'chrome.exe'), str(_v9 / 'Google' / 'Chrome Beta' / 'Application' / 'chrome.exe'), str(_v9 / 'Chromium' / 'Application' / 'chrome.exe'), str(_v9 / 'BraveSoftware' / 'Brave-Browser' / 'Application' / 'brave.exe'), str(_v9 / 'Microsoft' / 'Edge' / 'Application' / 'msedge.exe')])
+        return _v4
     if platform_name == 'darwin':
-        return ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']
-    return ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser']
+        _v1 = [Path('/Applications'), _v5 / 'Applications']
+        _v3 = (('Google Chrome.app', 'Google Chrome'), ('Google Chrome Beta.app', 'Google Chrome Beta'), ('Google Chrome Canary.app', 'Google Chrome Canary'), ('Chromium.app', 'Chromium'), ('Brave Browser.app', 'Brave Browser'), ('Microsoft Edge.app', 'Microsoft Edge'))
+        return [str(_v7 / _v0 / 'Contents' / 'MacOS' / _v2) for _v7 in _v1 for _v0, _v2 in _v3]
+    return ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/microsoft-edge', '/usr/bin/brave-browser']
 
 def find_chrome_executable(configured: str='', platform_name: str | None=None, env=None, exists=None, which=None) -> str:
-    exists = exists or (lambda p: Path(p).exists())
+    exists = exists or (lambda p: Path(p).is_file())
     which = which or shutil.which
-    if configured and exists(configured):
-        return configured
+    if configured:
+        _v3 = resolve_browser_executable(configured, platform_name)
+        if _v3 and exists(_v3):
+            return _v3
     for _v0 in chrome_candidates(platform_name, env):
         if exists(_v0):
             return _v0
-    for _v2 in ('chrome', 'google-chrome', 'google-chrome-stable', 'chromium'):
+    for _v2 in ('chrome', 'google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'):
         _v1 = which(_v2)
         if _v1:
             return _v1
@@ -174,12 +216,13 @@ def chrome_user_data_dirs(platform_name: str | None=None, env=None, home=None) -
     env = env if env is not None else os.environ
     home = Path(home) if home else Path.home()
     if platform_name.startswith('win'):
-        _v1 = env.get('LOCALAPPDATA', '')
-        _v0 = Path(_v1) if _v1 else home / 'AppData' / 'Local'
-        return [_v0 / 'Google' / 'Chrome' / 'User Data', _v0 / 'Google' / 'Chrome Beta' / 'User Data', _v0 / 'Chromium' / 'User Data']
+        _v2 = env.get('LOCALAPPDATA', '')
+        _v1 = Path(_v2) if _v2 else home / 'AppData' / 'Local'
+        return [_v1 / 'Google' / 'Chrome' / 'User Data', _v1 / 'Google' / 'Chrome Beta' / 'User Data', _v1 / 'Google' / 'Chrome SxS' / 'User Data', _v1 / 'Chromium' / 'User Data', _v1 / 'BraveSoftware' / 'Brave-Browser' / 'User Data', _v1 / 'Microsoft' / 'Edge' / 'User Data']
     if platform_name == 'darwin':
-        return [home / 'Library' / 'Application Support' / 'Google' / 'Chrome', home / 'Library' / 'Application Support' / 'Chromium']
-    return [home / '.config' / 'google-chrome', home / '.config' / 'chromium', home / '.config' / 'google-chrome-beta']
+        _v0 = home / 'Library' / 'Application Support'
+        return [_v0 / 'Google' / 'Chrome', _v0 / 'Google' / 'Chrome Beta', _v0 / 'Google' / 'Chrome Canary', _v0 / 'Chromium', _v0 / 'BraveSoftware' / 'Brave-Browser', _v0 / 'Microsoft Edge']
+    return [home / '.config' / 'google-chrome', home / '.config' / 'google-chrome-beta', home / '.config' / 'chromium', home / '.config' / 'BraveSoftware' / 'Brave-Browser', home / '.config' / 'microsoft-edge']
 
 def parse_local_state_profiles(local_state: dict, user_data_dir: str | Path='') -> list[dict]:
     _v2 = ((local_state or {}).get('profile') or {}).get('info_cache') or {}
@@ -194,19 +237,79 @@ def parse_local_state_profiles(local_state: dict, user_data_dir: str | Path='') 
         return (0 if p['is_default'] else 1, int(_v0.group(1)) if _v0 else 0, p['dir'])
     return sorted(_v4, key=sort_key)
 
-def list_chrome_profiles(user_data_dir: str | Path | None=None, platform_name: str | None=None, env=None, home=None) -> list[dict]:
-    _v1 = [Path(user_data_dir)] if user_data_dir else chrome_user_data_dirs(platform_name, env, home)
-    for _v0 in _v1:
-        _v5 = _v0 / 'Local State'
-        try:
-            _v2 = json.loads(_v5.read_text(encoding='utf-8', errors='replace'))
-        except (OSError, ValueError):
+def _read_profile_preferences_meta(prof_path: Path, fallback_name: str) -> tuple[str, str]:
+    _v4 = prof_path / 'Preferences'
+    if not _v4.is_file():
+        return (fallback_name, '')
+    try:
+        _v3 = json.loads(_v4.read_text(encoding='utf-8', errors='replace'))
+    except (OSError, ValueError):
+        return (fallback_name, '')
+    _v2 = str((_v3.get('profile') or {}).get('name') or '').strip() or fallback_name
+    _v0 = _v3.get('account_info')
+    _v1 = ''
+    if isinstance(_v0, list) and _v0 and isinstance(_v0[0], dict):
+        _v1 = str(_v0[0].get('email') or '').strip()
+    return (_v2, _v1)
+
+def _scan_profile_subdirs_fallback(base: Path) -> list[dict]:
+    if not base.is_dir():
+        return []
+    _v1: list[dict] = []
+    for _v4 in sorted(base.iterdir()):
+        if not _v4.is_dir():
             continue
-        _v4 = parse_local_state_profiles(_v2, _v0)
-        for _v3 in _v4:
-            _v3['user_data_dir'] = str(_v0)
-        if _v4:
-            return _v4
+        _v2 = _v4.name == 'Default' or _v4.name.startswith('Profile ') or (_v4 / 'Preferences').is_file()
+        if not _v2:
+            continue
+        try:
+            _safe_profile_subdir_name(_v4.name)
+        except ValueError:
+            continue
+        _v3, _v0 = _read_profile_preferences_meta(_v4, _v4.name)
+        _v1.append({'dir': _v4.name, 'name': _v3, 'email': _v0, 'avatar_icon': '', 'is_default': _v4.name == 'Default', 'path': str(_v4), 'user_data_dir': str(base)})
+    if _v1:
+        return _v1
+    if (base / 'Preferences').is_file() and base.parent.is_dir():
+        try:
+            _v5 = _safe_profile_subdir_name(base.name)
+            _v3, _v0 = _read_profile_preferences_meta(base, base.name)
+            return [{'dir': _v5, 'name': _v3, 'email': _v0, 'avatar_icon': '', 'is_default': _v5 == 'Default', 'path': str(base), 'user_data_dir': str(base.parent)}]
+        except ValueError:
+            pass
+    return []
+
+def list_chrome_profiles(user_data_dir: str | Path | None=None, platform_name: str | None=None, env=None, home=None) -> list[dict]:
+    _v3 = bool(user_data_dir and str(user_data_dir).strip())
+    _v1 = [Path(str(user_data_dir).strip()).expanduser()] if _v3 else chrome_user_data_dirs(platform_name, env, home)
+    for _v0 in _v1:
+        _v9 = _v0 / 'Local State'
+        _v8: list[dict] = []
+        if _v9.is_file():
+            try:
+                _v2 = json.loads(_v9.read_text(encoding='utf-8', errors='replace'))
+                _v8 = parse_local_state_profiles(_v2, _v0)
+                for _v5 in _v8:
+                    _v5['user_data_dir'] = str(_v0)
+            except (OSError, ValueError):
+                _v8 = []
+        if not _v8 and _v3 and _v0.is_dir() and (_v0.parent / 'Local State').is_file():
+            try:
+                _v7 = json.loads((_v0.parent / 'Local State').read_text(encoding='utf-8', errors='replace'))
+                _v6 = parse_local_state_profiles(_v7, _v0.parent)
+                _v4 = [_v5 for _v5 in _v6 if _v5['dir'] == _v0.name]
+                if _v4:
+                    for _v5 in _v4:
+                        _v5['user_data_dir'] = str(_v0.parent)
+                    return _v4
+            except (OSError, ValueError):
+                pass
+        if not _v8:
+            _v8 = _scan_profile_subdirs_fallback(_v0)
+        if not _v8 and _v3 and _v0.is_dir():
+            _v8 = [{'dir': 'Default', 'name': f'{_v0.name} (Default)', 'email': '', 'avatar_icon': '', 'is_default': True, 'path': str(_v0 / 'Default'), 'user_data_dir': str(_v0)}]
+        if _v8:
+            return _v8
     return []
 
 def chrome_profile_launch_command(exe: str, port: int, user_data_dir: str | Path, profile_dir: str, url: str='') -> list[str]:

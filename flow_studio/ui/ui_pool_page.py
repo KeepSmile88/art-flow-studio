@@ -1159,29 +1159,55 @@ class PoolPageMixin:
     def _add_account_attach_form(self, form, f) -> None:
         from flow_studio.ui.ui_widgets import LabeledComboBox
         _v2 = QHBoxLayout()
-        _v7 = QSpinBox()
-        _v7.setRange(1, 65535)
-        _v7.setValue(int(self.ctx.config.get('browser.attach_default_port', 9222)))
-        _v7.setToolTip('已有浏览器的 CDP 调试端口（仅本机）')
-        _v6 = QLabel('CDP 端口')
-        _v2.addWidget(_v6)
-        _v2.addWidget(_v7)
-        _v9 = QPushButton('自动探测端口')
-        _v9.setToolTip('扫描常用端口上已开的 CDP 浏览器')
-        _v5 = QPushButton('一键启动带调试端口的 Chrome')
-        _v5.setToolTip('使用全新空白独立目录启动 Chrome 并开调试端口（绝不复制系统默认配置档的 Cookie 与密码）；在该独立窗口中单独登录目标生图站点后长期复用')
-        _v4 = QPushButton('复制启动命令')
-        _v4.setToolTip('复制空白独立目录启动命令文本，可存为快捷方式脚本')
-        _v8 = QPushButton('选择 Chrome 配置档…')
-        _v8.setToolTip('枚举本机 Chrome 配置档并以插件通道打开复用（无需调试端口、绝不复制任何用户配置档文件）')
-        _v2.addWidget(_v8)
+        _v12 = QSpinBox()
+        _v12.setRange(1, 65535)
+        _v12.setValue(int(self.ctx.config.get('browser.attach_default_port', 9222)))
+        _v12.setToolTip('已有浏览器的 CDP 调试端口（仅本机）')
+        _v11 = QLabel('CDP 端口')
+        _v2.addWidget(_v11)
+        _v2.addWidget(_v12)
+        _v14 = QPushButton('自动探测端口')
+        _v14.setToolTip('扫描常用端口上已开的 CDP 浏览器')
+        _v10 = QPushButton('一键启动带调试端口的 Chrome')
+        _v10.setToolTip('使用全新空白独立目录启动 Chrome 并开调试端口（绝不复制系统默认配置档的 Cookie 与密码）；在该独立窗口中单独登录目标生图站点后长期复用')
+        _v9 = QPushButton('复制启动命令')
+        _v9.setToolTip('复制空白独立目录启动命令文本，可存为快捷方式脚本')
+        _v13 = QPushButton('选择 Chrome 配置档…')
+        _v13.setToolTip('枚举本机 Chrome 配置档并以插件通道打开复用（无需调试端口、绝不复制任何用户配置档文件）')
+        _v2.addWidget(_v13)
+        _v2.addWidget(_v14)
+        _v2.addWidget(_v10)
         _v2.addWidget(_v9)
-        _v2.addWidget(_v5)
-        _v2.addWidget(_v4)
         _v3 = QWidget()
         _v3.setLayout(_v2)
         _v1 = LabeledComboBox([('插件通道（主推：配套插件直接复用，无需调试端口、不复制配置档）', 'plugin'), ('CDP 调试端口（仅限空白独立目录或多开/指纹浏览器）', 'cdp')], tooltip='复用通道', category='通道')
         form.addRow('复用通道', _v1)
+        _v7 = QHBoxLayout()
+        _v7.setContentsMargins(0, 0, 0, 0)
+        _v4 = QLineEdit(str(self.ctx.config.get('browser.attach_chrome_path', '') or ''))
+        _v4.setClearButtonEnabled(True)
+        _v4.setPlaceholderText('留空自动探测（可自定义外装 Chrome 程序或 macOS .app）')
+        _v6 = QPushButton('选择程序…')
+        _v6.setToolTip('手动指定外装 Chrome / Chromium 安装程序（macOS 支持选 .app）')
+        _v7.addWidget(_v4, 1)
+        _v7.addWidget(_v6)
+        _v8 = QWidget()
+        _v8.setLayout(_v7)
+        _v5 = QLabel('浏览器程序')
+        form.addRow(_v5, _v8)
+        _v18 = QHBoxLayout()
+        _v18.setContentsMargins(0, 0, 0, 0)
+        _v15 = QLineEdit(str(self.ctx.config.get('browser.chrome_user_data_dir', '') or ''))
+        _v15.setClearButtonEnabled(True)
+        _v15.setPlaceholderText('留空自动探测（找不到 User Data 时可手动选择配置档目录）')
+        _v17 = QPushButton('选择目录…')
+        _v17.setToolTip('手动选择 Chrome User Data 根目录或自定义独立配置档目录')
+        _v18.addWidget(_v15, 1)
+        _v18.addWidget(_v17)
+        _v19 = QWidget()
+        _v19.setLayout(_v18)
+        _v16 = QLabel('配置档目录')
+        form.addRow(_v16, _v19)
         form.addRow(_v3)
         _v0 = QLabel('主推「插件通道」：已安装 extension/ 配套插件的浏览器打开已登录生图网页即会自动发现入池，也可点「选择 Chrome 配置档…」按配置档建号；全程强 Token 鉴权、仅限 3 个生图平台白名单域名、零调试端口暴露、绝不复制任何 Cookie 或密码文件。')
         _v0.setWordWrap(True)
@@ -1189,12 +1215,20 @@ class PoolPageMixin:
         f.attach_widget = _v3
         f.attach_hint = _v0
         f.attach_mode_combo = _v1
-        f.port_label = _v6
-        f.port_spin = _v7
-        f.scan_btn = _v9
-        f.launch_btn = _v5
-        f.copy_cmd_btn = _v4
-        f.profile_btn = _v8
+        f.chrome_exe_label = _v5
+        f.chrome_exe_widget = _v8
+        f.chrome_exe_edit = _v4
+        f.chrome_exe_pick = _v6
+        f.udd_label = _v16
+        f.udd_widget = _v19
+        f.udd_edit = _v15
+        f.udd_pick = _v17
+        f.port_label = _v11
+        f.port_spin = _v12
+        f.scan_btn = _v14
+        f.launch_btn = _v10
+        f.copy_cmd_btn = _v9
+        f.profile_btn = _v13
 
     def _add_account_wire(self, dlg, f) -> list:
         from PySide6.QtWidgets import QDialog
@@ -1207,6 +1241,8 @@ class PoolPageMixin:
             f.attach_widget.setVisible(_v0)
             f.attach_hint.setVisible(_v0)
             f.attach_mode_combo.setVisible(_v0)
+            for _v3 in (f.chrome_exe_label, f.chrome_exe_widget, f.udd_label, f.udd_widget):
+                _v3.setVisible(_v0)
             for _v3 in (f.port_label, f.port_spin, f.scan_btn, f.launch_btn, f.copy_cmd_btn):
                 _v3.setVisible(_v1)
             f.profile_btn.setVisible(_v0 and (not _v1))
@@ -1245,25 +1281,80 @@ class PoolPageMixin:
             _update_selected_profiles_hint()
         f.platform_combo.changed.connect(_on_platform_manually_changed)
 
+        def _save_custom_chrome_exe(raw_val: str) -> str:
+            from flow_studio.core import attach as attach_mod
+            _v0 = str(raw_val or '').strip()
+            if _v0:
+                _v0 = attach_mod.resolve_browser_executable(_v0)
+                if f.chrome_exe_edit.text() != _v0:
+                    f.chrome_exe_edit.setText(_v0)
+            self.ctx.config.set('browser.attach_chrome_path', _v0)
+            return _v0
+
+        def _save_custom_udd(raw_val: str) -> str:
+            _v0 = str(raw_val or '').strip()
+            self.ctx.config.set('browser.chrome_user_data_dir', _v0)
+            return _v0
+        f.chrome_exe_edit.editingFinished.connect(lambda: _save_custom_chrome_exe(f.chrome_exe_edit.text()))
+        f.udd_edit.editingFinished.connect(lambda: _save_custom_udd(f.udd_edit.text()))
+
+        def on_pick_chrome_exe():
+            import sys as _sys
+            from PySide6.QtWidgets import QFileDialog
+            _v1 = f.chrome_exe_edit.text().strip() or ('/Applications' if _sys.platform == 'darwin' else '')
+            _v0 = ''
+            if _sys.platform == 'darwin':
+                _v0 = QFileDialog.getExistingDirectory(dlg, '选择外装 Chrome / Chromium .app 应用包', _v1)
+                if not _v0:
+                    _v0, _ = QFileDialog.getOpenFileName(dlg, '选择浏览器可执行文件', _v1)
+            else:
+                _v0, _ = QFileDialog.getOpenFileName(dlg, '选择外装 Chrome 可执行程序', _v1)
+            if _v0:
+                _save_custom_chrome_exe(_v0)
+        f.chrome_exe_pick.clicked.connect(on_pick_chrome_exe)
+
+        def on_pick_udd_dir() -> str:
+            from PySide6.QtWidgets import QFileDialog
+            _v0 = QFileDialog.getExistingDirectory(dlg, '选择 Chrome User Data 或自定义配置档目录', f.udd_edit.text().strip() or '')
+            if _v0:
+                f.udd_edit.setText(_v0)
+                _save_custom_udd(_v0)
+                selected_profiles.clear()
+            return _v0
+        f.udd_pick.clicked.connect(lambda *_: on_pick_udd_dir())
+
         def on_pick_profiles():
             from flow_studio.core import attach as attach_mod
             from flow_studio.ui.ui_chrome_profiles import ChromeProfilePicker, infer_platform_from_profile_name
-            _v3 = attach_mod.list_chrome_profiles(str(self.ctx.config.get('browser.chrome_user_data_dir', '') or '') or None)
-            if not _v3:
-                QMessageBox.information(dlg, '选择 Chrome 配置档', '未枚举到本机 Chrome 配置档（未装 Chrome 或User Data 目录不在常见位置）。\n其实无需手动选择：只要在装好 extension/ 配套插件的浏览器中打开已登录的生图平台网页，主程序就会自动发现并入池。')
-                return
-            _v2 = ChromeProfilePicker(_v3, dlg)
-            _v2.set_checked([_v1['dir'] for _v1 in selected_profiles])
-            if _v2.exec() == QDialog.DialogCode.Accepted:
-                selected_profiles[:] = _v2.selected_profiles()
+            _save_custom_chrome_exe(f.chrome_exe_edit.text())
+            _v2 = _save_custom_udd(f.udd_edit.text())
+            _v7 = attach_mod.list_chrome_profiles(_v2 or None)
+            if not _v7:
+                _v0 = QMessageBox(dlg)
+                _v0.setIcon(QMessageBox.Icon.Information)
+                _v0.setWindowTitle('未探测到 Chrome 配置档')
+                _v0.setText('未在默认位置找到 Chrome User Data 配置档目录。\n可点击「手动选择配置档目录…」指定外装 Chrome 的配置档文件夹。')
+                _v5 = _v0.addButton('手动选择配置档目录…', QMessageBox.ButtonRole.AcceptRole)
+                _v0.addButton('取消', QMessageBox.ButtonRole.RejectRole)
+                _v0.exec()
+                if _v0.clickedButton() is _v5:
+                    _v1 = on_pick_udd_dir()
+                    if _v1:
+                        _v7 = attach_mod.list_chrome_profiles(_v1)
+                if not _v7:
+                    return
+            _v6 = ChromeProfilePicker(_v7, dlg)
+            _v6.set_checked([_v4['dir'] for _v4 in selected_profiles])
+            if _v6.exec() == QDialog.DialogCode.Accepted:
+                selected_profiles[:] = _v6.selected_profiles()
                 if selected_profiles:
                     if not f.manual_platform_locked:
-                        _v0 = {infer_platform_from_profile_name(_v1.get('name', ''), valid_plat_ids) for _v1 in selected_profiles} - {''}
-                        if len(_v0) == 1:
-                            _v4 = next(iter(_v0))
+                        _v3 = {infer_platform_from_profile_name(_v4.get('name', ''), valid_plat_ids) for _v4 in selected_profiles} - {''}
+                        if len(_v3) == 1:
+                            _v8 = next(iter(_v3))
                             _auto_setting_plat['busy'] = True
                             try:
-                                f.platform_combo.set_value(_v4)
+                                f.platform_combo.set_value(_v8)
                             finally:
                                 _auto_setting_plat['busy'] = False
                     _update_selected_profiles_hint()

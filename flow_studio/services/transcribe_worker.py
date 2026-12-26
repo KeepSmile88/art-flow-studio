@@ -127,6 +127,42 @@ def _offline_punkt_guard():
         if _v2 is not None and _v3 is not None:
             _v2.download = _v3
 
+def _ensure_transformers_pipeline_ready() -> None:
+    import types
+    import transformers
+    _v7 = sys.modules.get('transformers', transformers)
+    try:
+        _ = _v7.Pipeline
+        return
+    except Exception as _v2:
+        _dbg(f'标准 transformers.Pipeline 懒加载失败（{_v2}），启用轻量包壳自愈')
+    try:
+        _v6 = getattr(_v7, '__file__', '') or ''
+        _v3 = Path(_v6).resolve().parent / 'pipelines'
+        if not _v3.is_dir():
+            return
+        sys.modules.pop('transformers.pipelines', None)
+        _v5 = types.ModuleType('transformers.pipelines')
+        _v5.__path__ = [str(_v3)]
+        _v5.__package__ = 'transformers.pipelines'
+        _v5.__file__ = str(_v3 / '__init__.py')
+        sys.modules['transformers.pipelines'] = _v5
+        import importlib
+        _v0 = importlib.import_module('transformers.pipelines.base')
+        _v4 = importlib.import_module('transformers.pipelines.pt_utils')
+        _v5.Pipeline = _v0.Pipeline
+        _v5.pt_utils = _v4
+        _v7 = sys.modules.get('transformers', _v7)
+        setattr(_v7, 'Pipeline', _v0.Pipeline)
+        setattr(_v7, 'pipelines', _v5)
+    except Exception as _v1:
+        _dbg(f'轻量挂载 transformers.Pipeline 自愈失败：{_v1}')
+
+def _import_whisperx():
+    _ensure_transformers_pipeline_ready()
+    import whisperx
+    return whisperx
+
 def _instantiate_diarization_pipeline(cls, *, token: str | None, device: str):
     _v0 = ({'token': token, 'device': device}, {'use_auth_token': token, 'device': device}, {'device': device})
     _v3: TypeError | None = None
@@ -179,13 +215,13 @@ class Worker:
             return (self._asr[_v1], True)
         self._asr.clear()
         self._free_cuda()
-        import whisperx
+        _v4 = _import_whisperx()
         _v3 = time.perf_counter()
         try:
-            _v2 = whisperx.load_model(req['model'], req['device'], compute_type=req['compute_type'], vad_method=_v1[3])
+            _v2 = _v4.load_model(req['model'], req['device'], compute_type=req['compute_type'], vad_method=_v1[3])
         except TypeError as _v0:
             _dbg(f'load_model 不支持 vad_method，回退：{_v0}')
-            _v2 = whisperx.load_model(req['model'], req['device'], compute_type=req['compute_type'])
+            _v2 = _v4.load_model(req['model'], req['device'], compute_type=req['compute_type'])
         timings['load_asr'] = round(time.perf_counter() - _v3, 2)
         self._asr[_v1] = _v2
         return (_v2, False)
@@ -200,9 +236,9 @@ class Worker:
         _v0 = [_v1 for _v1 in self._align if _v1[1] != device]
         for _v1 in _v0:
             del self._align[_v1]
-        import whisperx
+        _v5 = _import_whisperx()
         _v4 = time.perf_counter()
-        _v3 = whisperx.load_align_model(language_code=language, device=device)
+        _v3 = _v5.load_align_model(language_code=language, device=device)
         timings['load_align'] = round(time.perf_counter() - _v4, 2)
         self._align[_v2] = _v3
         while len(self._align) > self.ALIGN_CACHE_MAX:
@@ -224,13 +260,13 @@ class Worker:
             _dbg(f'CUDA 缓存释放失败（忽略）：{_v0}')
 
     def transcribe(self, req: dict) -> dict:
-        import whisperx
+        _v19 = _import_whisperx()
         _v16: dict = {}
         _v15 = time.perf_counter()
         _v18 = Path(req['wav'])
         _v1, _v5 = read_wav_16k(_v18)
         if _v1 is None:
-            _v1 = whisperx.load_audio(str(_v18))
+            _v1 = _v19.load_audio(str(_v18))
             _v5 = len(_v1) / 16000.0
         _v9, _v3 = self._load_asr(req, _v16)
         _v2 = max(1, int(req.get('batch_size') or 8))
@@ -256,7 +292,7 @@ class Worker:
             try:
                 _v10, _v8 = self._load_align(_v4, req['device'], _v16)
                 with _offline_punkt_guard():
-                    _v0 = whisperx.align(_v13['segments'], _v10, _v8, _v1, req['device'], return_char_alignments=False)
+                    _v0 = _v19.align(_v13['segments'], _v10, _v8, _v1, req['device'], return_char_alignments=False)
                 _v0['language'] = _v4
                 _v13 = _v0
             except Exception as _v6:
@@ -279,7 +315,7 @@ class Worker:
         return {'ok': True, 'outputs': _v12, **_v17, 'language': _v4, 'duration': round(_v5, 1), 'batch_size': _v2, 'model_cached': _v3, 'timings': _v16}
 
     def _diarize(self, result: dict, audio, req: dict) -> None:
-        import whisperx
+        _v7 = _import_whisperx()
         _v1 = req['device']
         _v6 = req.get('hf_token') or os.environ.get('HF_TOKEN') or os.environ.get('HUGGING_FACE_HUB_TOKEN') or None
         _v0 = (_v1, _v6 or '')
@@ -287,12 +323,12 @@ class Worker:
             del self._diarize_pipelines[_v5]
             self._free_cuda()
         if _v0 not in self._diarize_pipelines:
-            cls = getattr(whisperx, 'DiarizationPipeline', None)
+            cls = getattr(_v7, 'DiarizationPipeline', None)
             if cls is None:
                 from whisperx.diarize import DiarizationPipeline as cls
             self._diarize_pipelines[_v0] = _instantiate_diarization_pipeline(cls, token=_v6, device=_v1)
         _v2 = self._diarize_pipelines[_v0](audio)
-        _v4 = whisperx.assign_word_speakers(_v2, result)
+        _v4 = _v7.assign_word_speakers(_v2, result)
         result['segments'] = _v4.get('segments', result.get('segments'))
 
 def main() -> int:

@@ -160,7 +160,7 @@ def build_model_download_cmd(model: str, python: str | None=None) -> list[str]:
     return [python or sys.executable, '-c', _v0]
 
 def resolve_ffmpeg(configured: str='', bin_dir: str | Path | None=None) -> str:
-    from flow_studio.services.video_downloader import find_binary
+    from flow_studio.services.video_downloader import ensure_system_binary_symlink, find_binary
     if bin_dir is not None:
         _v0 = find_binary('ffmpeg', configured or '', bin_dir)
         if _v0:
@@ -168,23 +168,34 @@ def resolve_ffmpeg(configured: str='', bin_dir: str | Path | None=None) -> str:
         if configured:
             return find_binary('ffmpeg', '', bin_dir) or ''
         return ''
-    if configured and Path(configured).is_file():
-        return str(configured)
-    return shutil.which('ffmpeg') or ''
+    if configured and Path(configured).expanduser().is_file():
+        return str(Path(configured).expanduser())
+    return shutil.which('ffmpeg') or ensure_system_binary_symlink('ffmpeg', None) or ''
 
 def resolve_ffprobe(ffmpeg: str='', bin_dir: str | Path | None=None) -> str:
-    _v4 = ('ffprobe.exe', 'ffprobe') if sys.platform.startswith('win') else ('ffprobe',)
+    from flow_studio.services.video_downloader import ensure_system_binary_symlink
+    _v6 = ('ffprobe.exe', 'ffprobe') if sys.platform.startswith('win') else ('ffprobe',)
     _v1 = []
     if ffmpeg and (os.sep in str(ffmpeg) or '/' in str(ffmpeg)):
-        _v1.append(Path(ffmpeg).parent)
+        _v2 = Path(ffmpeg)
+        _v1.append(_v2.parent)
+        try:
+            _v7 = _v2.resolve().parent
+            if _v7 not in _v1:
+                _v1.append(_v7)
+        except OSError:
+            pass
     if bin_dir is not None:
         _v1.append(Path(bin_dir))
-    for _v2 in _v1:
-        for _v3 in _v4:
-            _v0 = _v2 / _v3
+    for _v3 in _v1:
+        for _v5 in _v6:
+            _v0 = _v3 / _v5
             if _v0.is_file():
                 return str(_v0)
-    return shutil.which('ffprobe') or ''
+    _v4 = shutil.which('ffprobe')
+    if _v4:
+        return _v4
+    return ensure_system_binary_symlink('ffprobe', bin_dir) or ''
 
 def _popen_tracked(cmd, popen=None, **kwargs):
     _v0 = (popen or subprocess.Popen)(cmd, **kwargs)
