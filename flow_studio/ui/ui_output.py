@@ -401,6 +401,7 @@ class OutputPanel(QWidget):
         self.mcp_port_spin.setRange(1024, 65535)
         self.mcp_port_spin.setValue(int(self.ctx.config.get('mcp.port', 8766)))
         self.mcp_port_spin.valueChanged.connect(lambda v: self.ctx.config.set('mcp.port', int(v)))
+        self.mcp_port_spin.editingFinished.connect(self._on_mcp_port_edited)
         from flow_studio.ui.ui_widgets import enable_spin_reset
         enable_spin_reset(self.mcp_port_spin, 8766)
         _v3.addRow('HTTP 端口', self.mcp_port_spin)
@@ -447,6 +448,7 @@ class OutputPanel(QWidget):
         for _v1 in _v7:
             keep_button_text_visible(_v1)
         _v3.addRow('', _flow_container(_v7))
+        self.sync_mcp_runtime_status()
         return _v0
 
     def _current_mcp_conn_params(self) -> dict:
@@ -463,6 +465,15 @@ class OutputPanel(QWidget):
     def _on_auto_install_mcp(self) -> None:
         from PySide6.QtWidgets import QApplication, QMessageBox
         from flow_studio.services.mcp_onboarding import install_mcp_for_client
+        _v5 = getattr(self.ctx, 'mcp_service', None)
+        if _v5 is None or not getattr(_v5, 'running', False):
+            self.ctx.config.set('mcp.enabled', True)
+            if not self.ctx.start_mcp():
+                self.ctx.config.set('mcp.enabled', False)
+                self.sync_mcp_runtime_status()
+                self._show_mcp_start_error_dialog()
+                return
+            self.sync_mcp_runtime_status()
         _v0 = str(self.mcp_client_combo.currentData() or 'antigravity')
         _v3 = self._current_mcp_conn_params()
         _v4 = install_mcp_for_client(_v0, install_skill=True, **_v3)
@@ -665,16 +676,61 @@ class OutputPanel(QWidget):
         enable_drop(_v0, {'file'}, lambda paths, _t, _e: import_config_dialog(self.ctx, self, paths[0]), hint='松开导入配置预设包', on_reject=lambda msg: QMessageBox.warning(self, '拖拽', msg))
         return _v0
 
+    def sync_mcp_runtime_status(self) -> None:
+        _v3 = getattr(self.ctx, 'mcp_service', None)
+        _v2 = bool(_v3 is not None and getattr(_v3, 'running', False))
+        self.mcp_enabled_check.blockSignals(True)
+        self.mcp_enabled_check.setChecked(_v2)
+        self.mcp_enabled_check.blockSignals(False)
+        if _v2:
+            _v0 = getattr(_v3, 'host', '127.0.0.1')
+            _v1 = getattr(_v3, 'port', int(self.ctx.config.get('mcp.port', 8766)))
+            self.mcp_status_label.setText(f'状态：运行中（{_v0}:{_v1}/mcp）')
+        elif getattr(self.ctx, 'mcp_last_error', ''):
+            self.mcp_status_label.setText(f'状态：启动失败 — {self.ctx.mcp_last_error}')
+        else:
+            self.mcp_status_label.setText('状态：未启动')
+
+    def _show_mcp_start_error_dialog(self) -> None:
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        _v0 = QApplication.instance()
+        if _v0 is None or _v0.platformName() == 'offscreen':
+            return
+        _v3 = getattr(self.ctx, 'format_mcp_error_dialog', None)
+        if callable(_v3):
+            _v4, _v1 = _v3()
+        else:
+            _v2 = str(getattr(self.ctx, 'mcp_last_error', '') or '请检查端口是否被占用')
+            _v4, _v1 = ('MCP 接口启动失败', _v2)
+        QMessageBox.warning(self, _v4, _v1)
+
+    def _on_mcp_port_edited(self) -> None:
+        _v0 = int(self.mcp_port_spin.value())
+        self.ctx.config.set('mcp.port', _v0)
+        _v2 = getattr(self.ctx, 'mcp_service', None)
+        if _v2 is None or not getattr(_v2, 'running', False):
+            return
+        if int(getattr(_v2, 'port', 0)) == _v0:
+            return
+        self.ctx.stop_mcp()
+        _v1 = self.ctx.start_mcp()
+        if not _v1:
+            self.ctx.config.set('mcp.enabled', False)
+            self.sync_mcp_runtime_status()
+            self._show_mcp_start_error_dialog()
+        else:
+            self.sync_mcp_runtime_status()
+
     def _toggle_mcp(self, enabled: bool) -> None:
         self.ctx.config.set('mcp.enabled', bool(enabled))
         if enabled:
             _v0 = self.ctx.start_mcp()
-            self.mcp_status_label.setText('状态：运行中' if _v0 else '状态：启动失败（见日志）')
             if not _v0:
                 self.ctx.config.set('mcp.enabled', False)
-                self.mcp_enabled_check.blockSignals(True)
-                self.mcp_enabled_check.setChecked(False)
-                self.mcp_enabled_check.blockSignals(False)
+                self.sync_mcp_runtime_status()
+                self._show_mcp_start_error_dialog()
+            else:
+                self.sync_mcp_runtime_status()
         else:
             self.ctx.stop_mcp()
             self.mcp_status_label.setText('状态：已停止')

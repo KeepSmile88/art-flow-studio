@@ -81,6 +81,8 @@ class AppContext:
         self.drive_users = DriveUserManager(self.dirs.data_dir, vault=self.vault, config_get=self.config.get)
         self.upload_db = UploadDB(self.dirs.data_dir / 'flow_studio.db', db=self.db)
         self.mcp_service = None
+        self.mcp_last_error: str = ''
+        self.api_last_error: str = ''
         if self.ledger.count_state('PENDING'):
             self.engine.kick()
 
@@ -155,11 +157,24 @@ class AppContext:
             _v1 = McpHandlers(self, drive=(self.drive_users, self.make_uploader()), readonly=lambda: bool(self.config.get('mcp.readonly', False)))
             self.mcp_service = McpService(_v1, transport=_v2, host=str(self.config.get('mcp.host', '127.0.0.1')), port=int(self.config.get('mcp.port', 8766)), token=lambda: str(self.config.get('mcp.token', '') or ''), allowed_extension_ids=lambda: list(self.config.get('extension.allowed_ids', []) or []), log=self.log)
             self.mcp_service.start()
+            self.mcp_last_error = ''
             return True
         except Exception as _v0:
-            self.log.error('MCP 接口启动失败', str(_v0))
+            self.mcp_last_error = str(_v0)
+            self.log.error('MCP 接口启动失败', self.mcp_last_error)
             self.mcp_service = None
             return False
+
+    def format_mcp_error_dialog(self) -> tuple[str, str]:
+        _v1 = str(self.config.get('mcp.host', '127.0.0.1') or '127.0.0.1')
+        _v3 = int(self.config.get('mcp.port', 8766) or 8766)
+        _v4 = str(self.mcp_last_error or '未知启动错误').strip()
+        low = _v4.lower()
+        _v2 = any((kw in low for kw in ('监听失败', '被占用', 'address already in use', '10048', '10013', 'errno 98', 'errno 48')))
+        if _v2:
+            _v0 = _v3 + 10 if _v3 <= 65520 else 8776
+            return ('MCP 接口启动失败（端口冲突）', f'MCP 接口未能启动：本地端口 {_v1}:{_v3} 已被其他程序占用（并非软件损坏）。\n\n解决方法（二选一）：\n1. 关闭占用 {_v3} 端口的其他程序或残留进程后，重新勾选「启用 MCP 接口」；\n2. 在「输出与接口 → MCP 接口」把「HTTP 端口」改为其他空闲端口（如 {_v0}），重新勾选「启用 MCP 接口」，再点一次「⚡ 一键直连配置 + 装技能」同步新端口即可。\n\n底层详情：{_v4}')
+        return ('MCP 接口启动失败', f'MCP 接口未能启动（并非软件损坏）：\n{_v4}\n\n请前往「输出与接口 → MCP 接口」检查 HTTP 端口与令牌设置后重新勾选启用。')
 
     def stop_mcp(self) -> None:
         if self.mcp_service is not None:
@@ -1412,24 +1427,29 @@ def main() -> int:
     _v6 = SingleInstance(parent=_v0)
     if '--allow-multi' not in sys.argv and (not _v6.try_acquire()):
         return 0
-    _v4 = None
+    _v3 = None
     if '--allow-multi' not in sys.argv:
-        _v4 = InstanceLock(instance_lock_path(AppDirs().data_dir))
-        if not _v4.try_acquire():
+        _v3 = InstanceLock(instance_lock_path(AppDirs().data_dir))
+        if not _v3.try_acquire():
             print(instance_blocked_message(), file=sys.stderr)
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.warning(None, 'AFS 已在后台运行', instance_blocked_message())
             return 2
-    _v3 = AppContext()
-    _v3.start_api()
-    if _v3.config.get('mcp.enabled', False):
-        _v3.start_mcp()
-    window = MainWindow(_v3)
+    ctx = AppContext()
+    ctx.start_api()
+    _v4 = False
+    if ctx.config.get('mcp.enabled', False):
+        if not ctx.start_mcp():
+            _v4 = True
+            ctx.config.set('mcp.enabled', False)
+    window = MainWindow(ctx)
+    if hasattr(window, 'output_panel') and hasattr(window.output_panel, 'sync_mcp_runtime_status'):
+        window.output_panel.sync_mcp_runtime_status()
 
     def _open_main():
         _restore_main_window(window)
-    _v5 = MiniWindow(_v3, on_open_main=_open_main)
-    _v3.mini_window = _v5
+    _v5 = MiniWindow(ctx, on_open_main=_open_main)
+    ctx.mini_window = _v5
     _v6.show_requested.connect(_open_main)
 
     def _on_mcp_stdio_blocked():
@@ -1438,10 +1458,18 @@ def main() -> int:
         QMessageBox.information(window, '外部 MCP 客户端尝试连接', '有外部 MCP stdio 客户端尝试连接，但 GUI 的 MCP 接口未启用或不可达，已拒绝其连接。\n\n请在「输出与接口」页启用 MCP 接口（HTTP 传输）后让客户端重试；启用后 stdio 客户端会自动桥接到 GUI 的 MCP，无需关闭 GUI。')
     _v6.mcp_stdio_requested.connect(_on_mcp_stdio_blocked)
     window.begin_startup()
+    if _v4 and _v0.platformName() != 'offscreen':
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QMessageBox
+
+        def _warn_mcp_conflict() -> None:
+            _v1, _v0 = ctx.format_mcp_error_dialog()
+            QMessageBox.warning(window if window.isVisible() else None, _v1, _v0)
+        QTimer.singleShot(350, _v0, _warn_mcp_conflict)
     _v2 = _v0.exec()
-    _v3.shutdown()
-    if _v4 is not None:
-        _v4.release()
+    ctx.shutdown()
+    if _v3 is not None:
+        _v3.release()
     return _v2
 if __name__ == '__main__':
     raise SystemExit(main())
